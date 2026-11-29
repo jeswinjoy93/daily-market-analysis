@@ -647,13 +647,13 @@ class Usage:
                 "cost_usd_at_peak": round(cost, 4)}
 
 
-def ask_json(system, user, key, usage, max_tokens=1500):
+def ask_json(system, user, key, usage, max_tokens=1500, think=False):
     """One JSON reply from DeepSeek. Thinking off first (cheaper); if that's refused or the reply isn't JSON, again
-    with the model's default thinking."""
+    with the model's default thinking. With `think`, thinking from the start (for answers that compare numbers)."""
     body = {"model": DEEPSEEK_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "response_format": {"type": "json_object"}, "max_tokens": max_tokens, "stream": False}
     last = None
-    for thinking_off in (True, False):
+    for thinking_off in ((False,) if think else (True, False)):
         b = {**body, "thinking": {"type": "disabled"}} if thinking_off else {**body, "max_tokens": max_tokens + 6000}
         try:
             res = _deepseek(DEEPSEEK_URL, b, key)
@@ -858,7 +858,9 @@ def guidance_note(company, concall, text, key, usage):
 # ---- guidance track record: results since earlier calls vs what management guided ---------------------------------
 
 TRACK_STATUSES = ["delivered", "ahead", "on track", "behind", "can't tell"]
-TRACK_VERDICTS = ["delivering", "mixed", "falling short", "too early"]
+TRACK_VERSION = 2  # in the cache key: bump when the prompt changes so stored records are redone
+TRACK_LABELS = {"EARLIER_GUIDANCE": "the earlier guidance", "RESULTS": "the reported results",
+                "FY_TO_DATE": "the year so far", "LATEST_CALL": "the latest call"}
 
 TRACK_SYSTEM = f"""You check how an Indian listed company has done against the guidance its management gave in
 earlier earnings calls. You get EARLIER_GUIDANCE (points from earlier calls, each with the call's month and the quarters
@@ -867,16 +869,19 @@ opm = operating margin in %), FY_TO_DATE (the current fiscal year's reported qua
 (what management said in its most recent call).
 {GUARD}
 Reply with JSON only, exactly this shape:
-{{"verdict": one of {json.dumps(TRACK_VERDICTS)}, "summary": "at most 30 words: how results have tracked the earlier guidance",
+{{"summary": "at most 30 words: how results have tracked the earlier guidance",
  "items": [{{"id": "G1", "status": one of {json.dumps(TRACK_STATUSES)}, "text": "at most 25 words: the evidence, with its numbers"}}]}}
 One item per EARLIER_GUIDANCE point, in its order. Status:
 - delivered: the guided period has been reported and results met the target; ahead: they beat it.
 - on track: the guided period isn't complete yet (for example a full year) and results so far are in line.
 - behind: results so far fall short, or the latest call lowered, delayed or dropped the target.
 - can't tell: no quarter reported since the call bears on it, and the latest call doesn't mention it.
-Judge only from RESULTS, FY_TO_DATE and LATEST_CALL, quoting their numbers; don't compute new ones. Verdict: delivering
-if most judged points are delivered, ahead or on track; falling short if most are behind; too early if none can be
-judged yet; else mixed."""
+Before choosing a status, put the guided number next to the reported one and check which is larger: for example a
+target of "quarterly sales above ₹500 crore" with a reported ₹703 crore is met, not missed. A target for several
+quarters or a full year with only some of them reported is on track or behind, never delivered. A lower margin or
+target guided for later quarters makes the point behind only if it is the same target, lowered.
+Judge only from RESULTS, FY_TO_DATE and LATEST_CALL, quoting their numbers; don't compute new ones. Write for a trader:
+never name these input sections; say "the Sep 2026 quarter", "FY27 so far" or "the Nov 2026 call"."""
 
 
 def _month(label):
@@ -928,8 +933,16 @@ def _track_inputs(rec):
     if not calls or not quarters:
         return None, None
     latest = rec.get("guidance") or {}
-    key = json.dumps([[c.get("transcript") for c in calls], latest.get("transcript"), quarters[-1].get("month")])
+    key = json.dumps([TRACK_VERSION, [c.get("transcript") for c in calls], latest.get("transcript"),
+                      quarters[-1].get("month")])
     return calls, key
+
+
+def _unlabel(text):
+    """The prompt's section names, should the model still write them, in plain words."""
+    for label, plain in TRACK_LABELS.items():
+        text = re.sub(rf"\b(?:the |in |from )?{label}\b", lambda m: m.group(0)[:-len(label)].replace("the ", "") + plain, text)
+    return text
 
 
 def track_note(rec, key, usage):
@@ -952,16 +965,15 @@ def track_note(rec, key, usage):
                "RESULTS": [{k: q.get(k) for k in ("month", "sales", "sales_yoy", "np", "np_yoy", "opm")} for q in quarters],
                "FY_TO_DATE": fy_to_date(quarters),
                "LATEST_CALL": {"month": latest.get("call"), "guidance": latest.get("guidance") or [], "tone": latest.get("tone")}}
-    ans = ask_json(TRACK_SYSTEM, json.dumps(payload, ensure_ascii=False), key, usage, max_tokens=1200)
+    ans = ask_json(TRACK_SYSTEM, json.dumps(payload, ensure_ascii=False), key, usage, max_tokens=1200, think=True)
     out = []
     for it in ans.get("items") or []:
         p = points.get(str((it or {}).get("id", "")).strip()) if isinstance(it, dict) else None
         if p and it.get("text") and all(o["guidance"] != p["guidance"] for o in out):
             status = str(it.get("status") or "").strip().lower()
-            out.append({**p, "status": status if status in TRACK_STATUSES else "can't tell", "text": str(it["text"]).strip()})
-    verdict = str(ans.get("verdict") or "").strip().lower()
-    return {"key": cache_key, "verdict": verdict if verdict in TRACK_VERDICTS else None,
-            "summary": str(ans.get("summary") or "").strip(), "items": out,
+            out.append({**p, "status": status if status in TRACK_STATUSES else "can't tell",
+                        "text": _unlabel(str(it["text"]).strip())})
+    return {"key": cache_key, "summary": _unlabel(str(ans.get("summary") or "").strip()), "items": out,
             "calls": [c.get("month") for c in calls], "fy_to_date": payload["FY_TO_DATE"]}
 
 
