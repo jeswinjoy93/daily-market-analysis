@@ -62,6 +62,7 @@ MAX_AI_ATTEMPTS = 3             # per stock and session, so a bad key or an outa
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_FETCH_URL = "https://api.deepseek.com/v1/tools/fetch"
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-flash")
+THINK_TOKENS = 20000  # reasoning budget for calls made with thinking on purpose (it used ~5,000-7,000 a call)
 # deepseek-flash peak prices, US$ per 1M tokens (off-peak is half): for the cost estimate in the run's output
 PRICE = {"hit": 0.006, "miss": 0.30, "out": 1.20}
 AI_WORKERS = 4
@@ -649,17 +650,19 @@ class Usage:
 
 def ask_json(system, user, key, usage, max_tokens=1500, think=False):
     """One JSON reply from DeepSeek. Thinking off first (cheaper); if that's refused or the reply isn't JSON, again
-    with the model's default thinking. With `think`, thinking from the start (for answers that compare numbers)."""
+    with the model's default thinking. With `think`, thinking first (for answers that compare numbers), with room for
+    its reasoning, and thinking off if that reply still isn't JSON."""
     body = {"model": DEEPSEEK_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "response_format": {"type": "json_object"}, "max_tokens": max_tokens, "stream": False}
     last = None
-    for thinking_off in ((False,) if think else (True, False)):
-        b = {**body, "thinking": {"type": "disabled"}} if thinking_off else {**body, "max_tokens": max_tokens + 6000}
+    for attempt, thinking_off in enumerate((False, True) if think else (True, False)):
+        room = THINK_TOKENS if think else 6000  # reasoning counts against max_tokens
+        b = {**body, "thinking": {"type": "disabled"}} if thinking_off else {**body, "max_tokens": max_tokens + room}
         try:
             res = _deepseek(DEEPSEEK_URL, b, key)
         except RuntimeError as e:
             last = e
-            if thinking_off and "HTTP 400" in str(e):
+            if attempt == 0 and "HTTP 400" in str(e):
                 continue
             raise
         usage.add(res.get("usage"))
