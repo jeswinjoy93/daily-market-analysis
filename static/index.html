@@ -150,6 +150,7 @@ h2 .dot { width: 10px; height: 10px; border-radius: 3px; }
 .clegend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 18px; }
 .clegend .k { color: var(--muted); }
 .clegend .sw { display: inline-block; width: 12px; height: 2px; border-radius: 1px; vertical-align: 3px; margin-right: 4px; opacity: .6; }
+.clegend .sw.base { height: 0; border-top: 2px dashed var(--up-text); background: none; opacity: 1; }
 .chart { position: relative; width: 100%; touch-action: pan-y; }
 .chart svg { display: block; width: 100%; user-select: none; }
 .chart text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--muted); font-variant-numeric: tabular-nums; }
@@ -871,6 +872,20 @@ function renderNotes(st) {
 }
 
 // OHLC bars on a log price scale with EMA 20/50/200 and a volume pane, as on Trendvue. Hover for a bar's values.
+// A Base Breakout's base: from its pivot (the base's high) to the breakout (the first daily close above the pivot,
+// else the last bar), and its low, from the daily bars when they reach back to the pivot, else the weekly ones
+// (bars are dated by their last day, so a date's bar is the first one dated on or after it). Null if not a breakout.
+function baseOf(st) {
+  if (!(st.pivot_price > 0) || !st.pivot_date) return null;
+  const c = (setups.data.charts || {})[st.symbol] || {}, daily = c.daily || [], weekly = c.weekly || [];
+  const p = st.pivot_price, from = st.pivot_date;
+  const brk = daily.find(b => b[0] > from && b[4] > p)?.[0] || daily[daily.length - 1]?.[0];
+  if (!brk) return null;
+  const src = daily.length && daily[0][0] <= from ? daily.filter(b => b[0] > from && b[0] < brk)
+    : weekly.filter(b => b[0] >= from && b[0] < brk);
+  const low = Math.min(...src.map(b => b[3]).filter(v => v > 0));
+  return low < p ? { from, to: brk, pivot: p, low, depth: (1 - low / p) * 100 } : null;
+}
 function drawChart() {
   const el = $("chart"); if (!el) return;
   const st = curList()[selIndex()];
@@ -888,9 +903,12 @@ function drawChart() {
   const RIGHT_GAP = 5;  // empty bar slots between the last bar and the price axis
   const n = bars.length, step = iw / (n + RIGHT_GAP), bw = Math.max(1, Math.min(step * 0.7, 14));
   const x = j => M.l + step * (j + 0.5);
+  const base = baseOf(st), at = d => { const j = bars.findIndex(b => b.date >= d); return j < 0 ? n - 1 : j; };
+  const showBase = base && base.to >= bars[0].date;  // the base reaches into the visible bars
   let lo = Infinity, hi = -Infinity;
   for (const b of bars) for (const k of ["low", "high", "ema20", "ema50", "ema200"])
     if (b[k] > 0) { lo = Math.min(lo, b[k]); hi = Math.max(hi, b[k]); }
+  if (showBase) { lo = Math.min(lo, base.low); hi = Math.max(hi, base.pivot); }
   const pad = (Math.log(hi) - Math.log(lo)) * 0.05 || 0.01, l0 = Math.log(lo) - pad, l1 = Math.log(hi) + pad;
   const y = v => M.t + ph * (1 - (Math.log(v) - l0) / (l1 - l0));
   const yInv = py => Math.exp(l0 + (1 - (py - M.t) / ph) * (l1 - l0));
@@ -918,6 +936,12 @@ function drawChart() {
   svg += placed.map(c => `<line x1="${f1(x(c.j))}" x2="${f1(x(c.j))}" y1="${M.t}" y2="${M.t + ih}" stroke="var(--grid)" stroke-opacity=".6"/>` +
     `<text x="${f1(x(c.j))}" y="${H - 6}" text-anchor="middle"${c.year ? ` style="fill:var(--ink-2)"` : ""}>${c.label}</text>`).join("");
 
+  // the base (Base Breakout): light green from the pivot down to the base's low, and a dashed green line at the pivot
+  if (showBase) {
+    const x0 = base.from < bars[0].date ? M.l : x(at(base.from)), x1 = x(at(base.to)), yp = f1(y(base.pivot));
+    svg += `<rect x="${f1(x0)}" y="${yp}" width="${f1(Math.max(0, x1 - x0))}" height="${f1(y(base.low) - y(base.pivot))}" fill="var(--up-text)" fill-opacity=".1"/>` +
+      `<line x1="${f1(x0)}" x2="${M.l + iw}" y1="${yp}" y2="${yp}" stroke="var(--up-text)" stroke-width="1.25" stroke-dasharray="5 4"/>`;
+  }
   // volume, then OHLC bars (high-low line, open tick left, close tick right), then EMAs on top
   if (hasVol) {
     const d = bars.map((b, j) => b.volume
@@ -953,7 +977,9 @@ function drawChart() {
       `<span><span class="k">O</span> ${fmtP(b.open)} <span class="k">H</span> ${fmtP(b.high)} <span class="k">L</span> ${fmtP(b.low)} <span class="k">C</span> ${fmtP(b.close)}` +
       (chg == null ? "" : ` <span class="delta ${cls(r1(chg))}">${fmtPct(chg)}</span>`) + `</span>` +
       (hasVol ? `<span><span class="k">Vol</span> ${fmtV(b.volume)}</span>` : "") +
-      EMAS.map(([k, l]) => `<span><span class="sw" style="background:var(--${k})"></span>${l}</span>`).join("");  // key only, no values
+      EMAS.map(([k, l]) => `<span><span class="sw" style="background:var(--${k})"></span>${l}</span>`).join("") +  // key only, no values
+      (base ? `<span title="${esc(`Base from ${fmtDate(base.from)} to the breakout on ${fmtDate(base.to)}: pivot (dashed) ₹${fmtP(base.pivot)}, low ₹${fmtP(base.low)}`)}">` +
+        `<span class="sw base"></span>Base ${st.base_days ?? ""}${st.base_days != null ? "d" : ""} · pivot ${fmtP(base.pivot)} · ${base.depth.toFixed(0)}% deep</span>` : "");
   };
   legend(n - 1);
   const svgEl = el.querySelector("svg"), hit = $("xhit"), xh = $("xhair");
