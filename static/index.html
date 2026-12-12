@@ -218,7 +218,7 @@ h2 .dot { width: 10px; height: 10px; border-radius: 3px; }
     </div>
     <div class="controls">
       <div class="seg" id="pageSeg" role="group" aria-label="Page">
-        <button data-page="breadth" title="Sector and industry breadth: % of stocks near their 52-week high">Breadth</button><button data-page="setups" title="India: stocks in Trendvue's High Tight Flag, Near All-Time High or Top Movers scans that are also in Tight Consolidation and close above EMA 50, with charts">Setups</button>
+        <button data-page="breadth" title="Sector and industry breadth: % of stocks near their 52-week high">Breadth</button><button data-page="setups" title="India: stocks in Trendvue's High Tight Flag, Near All-Time High or Top Movers scans that are also in Tight Consolidation, and Base Breakouts from a base of over 62 days; all closing above EMA 50, with charts">Setups</button>
       </div>
       <div class="seg" id="marketSeg" role="group" aria-label="Market" hidden></div>
       <div class="seg" id="viewSeg" role="group" aria-label="View">
@@ -489,7 +489,7 @@ const tvName = n => n.replace(/[,#]/g, "").replace(/\s+/g, " ").trim();
 function buildTradingViewList() {
   if (state.page === "setups") {  // one section: every setup stock once, in the page's order
     const syms = curList().map(st => `${st.exchange || "NSE"}:${st.symbol.replace(/[^A-Za-z0-9]/g, "_")}`);
-    return { text: [`###${tvName("Setups - " + filtersText(" + ")).toUpperCase()} (${syms.length})`, ...syms].join(","),
+    return { text: [`###${tvName(exportName()).toUpperCase()} (${syms.length})`, ...syms].join(","),
              count: syms.length, sections: 1 };
   }
   const d = state.data, ts = d.top_stocks || {};
@@ -543,7 +543,7 @@ $("tvDownload").addEventListener("click", () => {
   const a = Object.assign(document.createElement("a"), {
     href: URL.createObjectURL(new Blob([text], { type: "text/plain" })),
     download: state.page === "setups"
-      ? `Market Analysis India ${setups.data.date} Setups with ${filtersText(" + ")}.txt`
+      ? `Market Analysis India ${setups.data.date} ${exportName().replace(" - ", " with ")}.txt`
       : `Market Analysis ${state.data.market_name || "India"} ${state.data.date} ${state.view === "all" ? "All" : "Strong"} within ${pctLabel()}.txt`,
   });
   a.click(); URL.revokeObjectURL(a.href);
@@ -551,14 +551,30 @@ $("tvDownload").addEventListener("click", () => {
 });
 
 // ---- Setups page: the stocks in any of the Trendvue setup scans (High Tight Flag, Near All-Time High, Top Movers) that
-// pass the filters (Tight Consolidation, above EMA 50), each listed once on the left with the chart on the right, like
+// pass the filters (Tight Consolidation, above EMA 50), or in Base Breakouts from a long base (above EMA 50 too),
+// each listed once on the left with the chart on the right, like
 // Trendvue's watchlist; the chart header names the scans it's in. ↑/↓ (or ‹ ›) flip through the list.
 const RANGES = { daily: { "1M": 22, "3M": 66, "6M": 132, "1Y": 252 }, weekly: { "6M": 26, "1Y": 52, "3Y": 156, "5Y": 260 } };
 const EMAS = [["ema20", "EMA 20"], ["ema50", "EMA 50"], ["ema200", "EMA 200"]];
 const setups = { data: null, strong: new Map(), strongMetric: null, sel: null, freq: "daily", range: { daily: "1Y", weekly: "5Y" }, chart: null, panel: "chart" };
 try { if (localStorage.getItem("setupPanel") === "notes") setups.panel = "notes"; } catch (e) {}
-// "Tight Consolidation and above EMA 50": the filters every setup stock passes
+// "Tight Consolidation and above EMA 50": the filters every setup stock passes (setups stored before each setup
+// listed its own filters)
 const filtersText = sep => (setups.data?.filters || [setups.data?.filter?.name || "the filter scan"]).join(sep);
+// The setups grouped by their filters: [["High Tight Flag, Near All-Time High, Top Movers", ["Tight Consolidation", ...]], ...]
+function setupGroups() {
+  const groups = new Map();
+  for (const su of setups.data?.setups || []) {
+    const f = su.filters || setups.data.filters || [], k = f.join("\n");
+    if (!groups.has(k)) groups.set(k, [[], f]);
+    groups.get(k)[0].push(su.name);
+  }
+  return [...groups.values()].map(([names, f]) => [names.join(", "), f]);
+}
+// "High Tight Flag, Near All-Time High, Top Movers with Tight Consolidation and above EMA 50; Base Breakout with base over 62 days and above EMA 50"
+const setupsText = () => setupGroups().map(([names, f]) => `${names} with ${f.join(" and ")}`).join("; ");
+// export name: "Setups - Tight Consolidation + above EMA 50" while every setup has the same filters, else "Setups"
+const exportName = () => setupGroups().length > 1 ? "Setups" : `Setups - ${filtersText(" + ")}`;
 // Each stock once, newest in the setups first (fewest sessions; ties keep the stored order, tightest first)
 const curList = () => [...(setups.data?.stocks || [])].sort((a, b) => (a.age ?? Infinity) - (b.age ?? Infinity));
 const ageText = st => st.age == null ? "" : st.age === 1 ? "New" : `${st.age}d`;
@@ -642,7 +658,7 @@ function renderSetups() {
   }
   const tip = "Prices and the last bar are intraday. The scans themselves are from the close of the date shown.";
   $("subtitle").innerHTML = (d.live ? `<span class="live" title="${esc(tip)}">LIVE ${esc((d.fetched_at || "").slice(11, 16))}</span>` : "") +
-    esc(`India · setups filtered by ${filtersText(" and ")} · scans of ${fmtDate(d.date)}`);
+    esc(`India · ${setupsText()} · scans of ${fmtDate(d.date)}`);
   renderSetupList(); renderSetupChart();
 }
 
@@ -653,7 +669,7 @@ function renderSetupList() {
       <span class="srow"><span class="sym">${esc(st.symbol)}</span><span class="age${st.age === 1 ? " new" : ""}" title="${esc(ageTip(st))}">${ageText(st)}</span></span>
       <span class="co">${esc(st.company || "")}</span>
     </button>`).join("")
-    : `<div class="empty" style="padding:8px">No setup stock passes ${esc(filtersText(" and "))} for this session.</div>`);
+    : `<div class="empty" style="padding:8px">No setup stock passes its filters for this session.</div>`);
 }
 $("setupList").addEventListener("click", e => {
   const b = e.target.closest(".sitem"); if (!b) return;
@@ -671,6 +687,17 @@ function sectorTag(sector) {
   return why ? `<span class="sec strong" title="${esc(`Strong sector (India, Breadth page at ${pctLabel()}):\n${why.join("\n")}`)}">${esc(sector)}</span>`
     : `<span class="sec">${esc(sector || "")}</span>`;
 }
+// A scan's tag: Top Movers adds the periods it leads ("Top Movers 1Y"), Base Breakout the base's length ("Base Breakout 94d")
+const scanTag = st => su => {
+  let tip = `In Trendvue's ${su.name} scan`, extra = "";
+  if (su.id === "top_movers" && st.movers?.length) { tip += ` (top mover over ${st.movers.join(", ")})`; extra = ` ${st.movers.join("/")}`; }
+  if (su.id === "base_breakouts" && st.base_days != null) {
+    tip += `: broke out of a ${st.base_days}-session base` + (st.pivot_price != null
+      ? ` (pivot ₹${fmtP(st.pivot_price)}${st.pivot_date ? ` on ${fmtDate(st.pivot_date)}` : ""})` : "");
+    extra = ` ${st.base_days}d`;
+  }
+  return `<span class="scan" title="${esc(tip)}">${esc(su.name + extra)}</span>`;
+};
 function renderSetupChart() {
   const el = $("setupChart"), list = curList(), i = selIndex(), st = list[i];
   if (!st) { el.innerHTML = `<div class="chempty">Nothing to chart.</div>`; setups.chart = null; return; }
@@ -694,7 +721,7 @@ function renderSetupChart() {
       </div>
     </div>
     <div class="cstats">${st.industry ? `${sectorTag(st.sector)} › ${esc(st.industry)}` : ""}
-      ${scansOf(st.symbol).map(su => `<span class="scan" title="In Trendvue's ${esc(su.name)} scan${su.id === "top_movers" && st.movers?.length ? ` (top mover over ${st.movers.join(", ")})` : ""}">${esc(su.name)}${su.id === "top_movers" && st.movers?.length ? ` ${st.movers.join("/")}` : ""}</span>`).join("")}</div>
+      ${scansOf(st.symbol).map(scanTag(st)).join("")}</div>
     ${notes ? `<div class="snotes" id="setupNotes"></div>` : `<div class="clegend" id="clegend"></div>
     <div class="chart" id="chart"></div>`}`;
   $("setPrev").onclick = () => selectSetup(i - 1);

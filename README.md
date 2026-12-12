@@ -99,48 +99,51 @@ its "pts" unit to leave more room.
 
 ## Setups page
 
-The **Breadth / Setups** switch at the top opens **Setups** (also at `…/#setups`): the stocks in any of three Trendvue
-daily scans that also pass two filters, **each listed once**:
+The **Breadth / Setups** switch at the top opens **Setups** (also at `…/#setups`): the stocks in any of four Trendvue
+daily scans that also pass that scan's filters, **each listed once**:
 
-| Scan | Trendvue scan |
-|---|---|
-| **High Tight Flag** | High Tight Flag Stocks (`high_tight_flags_stocks`) |
-| **Near All-Time High** | Stocks Near All-Time Highs (`near_ATH`) |
-| **Top Movers** | Top Movers (`top_movers`) |
+| Scan | Trendvue scan | Filters |
+|---|---|---|
+| **High Tight Flag** | High Tight Flag Stocks (`high_tight_flags_stocks`) | Tight Consolidation, above EMA 50 |
+| **Near All-Time High** | Stocks Near All-Time Highs (`near_ATH`) | Tight Consolidation, above EMA 50 |
+| **Top Movers** | Top Movers (`top_movers`) | Tight Consolidation, above EMA 50 |
+| **Base Breakout** | Base Breakouts (`base_breakouts`) | base over 62 days, above EMA 50 |
 
-1. **Tight Consolidation:** the stock is also in Trendvue's Tight Consolidation scan (not Consolidation Breakout).
-2. **Above EMA 50:** its last close is above its 50-day EMA, taken from the same daily bars as the chart (so it's live
-   during market hours, like the chart's EMA line). Trendvue's own `above_ema_50` flag is used only if a stock has no bars.
+- **Tight Consolidation:** the stock is also in Trendvue's Tight Consolidation scan (not Consolidation Breakout).
+- **Base over 62 days:** the scan's `base_days` (the base the stock broke out of, in trading days since its pivot) is
+  more than 62, about 3 calendar months. Base Breakout skips Tight Consolidation: a breakout has just left its range, so
+  it's rarely still in it.
+- **Above EMA 50:** its last close is above its 50-day EMA, taken from the same daily bars as the chart (so it's live
+  during market hours, like the chart's EMA line). Trendvue's own `above_ema_50` flag is used only if a stock has no bars.
 
 Laid out like Trendvue's watchlist, using the full window width (the chart also fills the window's height):
 
 - **Left:** the stocks, newest in the setups first, each with its company name and its **age** in the setups (stocks of
-  the same age in Tight Consolidation's order, tightest first). The header shows how many there are. Age is the number
+  the same age in Tight Consolidation's order, tightest first, then the other breakouts, longest base first). The header shows how many there are. Age is the number
   of sessions since the stock entered the list, counting the entry session and the latest one: **New** on the session
   it entered, then `2d`, `3d`, … Hover for the date it entered.
   A stock that drops out and comes back starts again at New. Age is worked out from the stored sessions (see below), so it
-  counts from the first session stored with the current scans and filters: changing `SETUP_SCANS`, `SETUP_FILTER` or
-  `SETUP_ABOVE_EMA` starts every stock again at New.
+  counts from the first session stored with the current scans and filters: changing `SETUP_SCANS`, `SETUP_FILTER`,
+  `SETUP_ABOVE_EMA`, `BREAKOUT_SCAN` or `BREAKOUT_MIN_BASE` starts every stock again at New.
 - **Right:** the selected stock's chart: black OHLC bars (open tick left, close tick right) on a log scale with
   EMA 20/50/200 and volume, **Daily** (1M/3M/6M/1Y) or **Weekly** (6M/1Y/3Y/5Y), remembered between visits. Hover for a
   bar's values. Above it: price, 1D move and market cap. The symbol links to its Trendvue page, plus a
   TradingView link.
 - **Scans:** after the sector and industry, a tag for each scan the stock is in; Top Movers adds the periods it leads,
-  e.g. `Top Movers 1Y`.
+  e.g. `Top Movers 1Y`, and Base Breakout the base's length in sessions, e.g. `Base Breakout 94d` (hover for its pivot).
 - **Strong sectors:** the sector name above the chart is shaded green when it's one of India's 5 strongest sectors
   overall: the Breadth page's *Top 5 strong sectors* card (highest % now) at the selected %, not the day's biggest
   gainers. Hover it for its rank and %.
 - **Flip** between stocks with **↑ / ↓** or the **‹ ›** buttons.
-- **Copy for TradingView / ↓ .txt** export the list as one section, e.g.
-  `###SETUPS - TIGHT CONSOLIDATION + ABOVE EMA 50 (20),NSE:SHAILY,…`.
+- **Copy for TradingView / ↓ .txt** export the list as one section, e.g. `###SETUPS (20),NSE:SHAILY,…`.
 
 The lists are Trendvue's as-is: the dashboard's market-cap universe rule doesn't apply here. The scans are run after each
 close, so during market hours they're still the previous session's (the subtitle says which) while the prices and the
 last bar are live.
 
-**How it's fetched** (`take_setups` in `market.py`): one request per scan (`/api/daily_scans/<scan>/enriched`, four in
-all), then daily and weekly bars for each stock in any scan that's also in Tight Consolidation, once per stock
-(`/api/eod/<symbol>?days=260[&timeframe=weekly]`, with Trendvue's EMAs; about 20 stocks, so ~40 requests ~1s apart).
+**How it's fetched** (`take_setups` in `market.py`): one request per scan (`/api/daily_scans/<scan>/enriched`, five in
+all), then daily and weekly bars for each stock in any setup before the EMA filter, once per stock
+(`/api/eod/<symbol>?days=260[&timeframe=weekly]`, with Trendvue's EMAs; about 40 stocks, so ~80 requests ~1s apart).
 The scans carry no date, so they're dated like the India snapshot: a stock's 1D move is matched to its daily bars.
 It runs with every India `snapshot`/`auto` (also `python3 market.py setups`, or on its own in the local server's loop),
 and is due during India's market hours, then until the scans of the latest stored session are in.
@@ -148,7 +151,8 @@ Results are stored per session in the India database's `setups` table (charts fo
 earlier sessions' stock lists give each stock's age: `setups()` walks back through them while the stock is still in
 them, then counts its daily bars from that session on, so a session with no stored fetch still counts) and
 exported as `data/setups.json` (~650 KB, ~240 KB gzipped). A setups failure doesn't stop the India or US fetch.
-To change the scans, edit `SETUP_SCANS` / `SETUP_FILTER` (scan ids are in `https://trendvue.in/api/daily_scans`);
+To change the scans, edit `SETUP_SCANS` / `SETUP_FILTER`, and `BREAKOUT_SCAN` / `BREAKOUT_MIN_BASE` for the breakouts
+(scan ids are in `https://trendvue.in/api/daily_scans`);
 `SETUP_ABOVE_EMA` sets the EMA rule (`"ema20"`, `"ema50"`, `"ema200"`, or `None` to turn it off).
 
 ## Triage notes (Setups page)

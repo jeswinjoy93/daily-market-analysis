@@ -47,6 +47,11 @@ SCANS_URL = "https://trendvue.in/api/daily_scans/"  # + scan name + "/enriched"
 SETUP_SCANS = {"high_tight_flags_stocks": "High Tight Flag", "near_ATH": "Near All-Time High", "top_movers": "Top Movers"}
 SETUP_FILTER = ("consolidation", "Tight Consolidation")
 SETUP_ABOVE_EMA = "ema50"  # second filter: last close above this EMA (ema20/ema50/ema200), from the daily bars; None = off
+# A fourth setup that skips SETUP_FILTER (a breakout has just left its range, so it's rarely still in Tight
+# Consolidation): Trendvue's Base Breakouts scan, keeping breakouts from a base of more than BREAKOUT_MIN_BASE days
+# (the scan's base_days: trading days since the pivot, ~62 = 3 calendar months); SETUP_ABOVE_EMA still applies.
+BREAKOUT_SCAN = ("base_breakouts", "Base Breakout")  # None = off
+BREAKOUT_MIN_BASE = 62
 MOVER_PERIODS = ("1d", "1w", "1m", "3m", "1y")  # Top Movers rows flag the periods they lead: is_1d, is_1w, ...
 CHART_BARS = 260  # bars per chart and timeframe: covers Trendvue's longest ranges (daily 1Y = 252, weekly 5Y = 260)
 REFRESH_MIN = 5  # minutes between live updates (GitHub workflow and local server)
@@ -534,19 +539,28 @@ def _bar_session(bars, d1):
 
 def take_setups(con, now=None):
     """Fetch the SETUP_SCANS scans and the SETUP_FILTER scan, and store each setup (its scan's stocks that are also in
-    the filter scan and, with SETUP_ABOVE_EMA, close above that EMA) with the charts of every stock in any setup,
+    the filter scan and, with SETUP_ABOVE_EMA, close above that EMA), plus the BREAKOUT_SCAN setup (its breakouts from
+    a base longer than BREAKOUT_MIN_BASE, with the same EMA rule), with the charts of every stock in any setup,
     under the session the scans reflect.
     Unchanged data (same session, same prices and bars) is not stored again."""
     lists = {}
-    for name in (*SETUP_SCANS, SETUP_FILTER[0]):
+    for name in (*SETUP_SCANS, SETUP_FILTER[0], *(BREAKOUT_SCAN[:1] if BREAKOUT_SCAN else ())):
         lists[name] = fetch_json(f"{SCANS_URL}{name}/enriched") or []
         time.sleep(REQUEST_GAP)
     filt = lists[SETUP_FILTER[0]]
+    ema = [f"above EMA {SETUP_ABOVE_EMA[3:]}"] if SETUP_ABOVE_EMA else []
     setup_list = []
     for name, label in SETUP_SCANS.items():
         members = {r["symbol"] for r in lists[name]}
-        setup_list.append({"id": name, "name": label, "count": len(lists[name]),
+        setup_list.append({"id": name, "name": label, "count": len(lists[name]), "filters": [SETUP_FILTER[1], *ema],
                            "symbols": [r["symbol"] for r in filt if r["symbol"] in members]})
+    breakouts = {}  # symbol -> its Base Breakouts row, longest base first
+    if BREAKOUT_SCAN:
+        rows = lists[BREAKOUT_SCAN[0]]
+        breakouts = {r["symbol"]: r for r in sorted(rows, key=lambda r: -(r.get("base_days") or 0))
+                     if (r.get("base_days") or 0) > BREAKOUT_MIN_BASE}
+        setup_list.append({"id": BREAKOUT_SCAN[0], "name": BREAKOUT_SCAN[1], "count": len(rows),
+                           "filters": [f"base over {BREAKOUT_MIN_BASE} days", *ema], "symbols": list(breakouts)})
     in_any = {sym for st in setup_list for sym in st["symbols"]}
     movers = {r["symbol"]: [p.upper() for p in MOVER_PERIODS if r.get(f"is_{p}")] for r in lists.get("top_movers", [])}
 
@@ -555,11 +569,13 @@ def take_setups(con, now=None):
                          " JOIN snapshots s ON s.id = v.snapshot_id ORDER BY s.snap_date"):
         known[r["symbol"]] = dict(r)
 
-    stocks, charts = [], {}
-    for r in filt:  # the filter scan's row: it has the consolidation columns
+    stocks, charts, seen = [], {}, set()
+    # the filter scan's rows first (they have the consolidation columns, tightest first), then the other breakouts
+    for r in (*filt, *breakouts.values()):
         sym = r["symbol"]
-        if sym not in in_any:
+        if sym not in in_any or sym in seen:
             continue
+        seen.add(sym)
         charts[sym] = {"daily": _bars(sym)}
         time.sleep(REQUEST_GAP)
         charts[sym]["weekly"] = _bars(sym, "weekly")
@@ -571,6 +587,9 @@ def take_setups(con, now=None):
                        "change_1m": r.get("1M"), "dist": r.get("pct_from_52w_high"), "ath": r.get("pct_from_ath"),
                        "rs_rating": r.get("rs_rating"), "consolidation_days": r.get("consolidation_days"),
                        "tightness": r.get("tightness"), "mcap": _mcap_cr(r), "movers": movers.get(sym)})
+        if sym in breakouts:  # the base it broke out of
+            b = breakouts[sym]
+            stocks[-1].update(base_days=b.get("base_days"), pivot_date=b.get("pivot_date"), pivot_price=b.get("pivot_price"))
 
     # Date the scans by a stock's 1D move: a setup stock, else the first stock of any scan.
     probe = stocks[0]["symbol"] if stocks else next((rows[0]["symbol"] for rows in lists.values() if rows), None)
@@ -582,10 +601,10 @@ def take_setups(con, now=None):
         row = con.execute("SELECT MAX(snap_date) AS d FROM snapshots WHERE provisional = 0").fetchone()
         snap_date = row["d"] or market_now("in", now).strftime("%Y-%m-%d")
 
-    filters = [SETUP_FILTER[1]]
+    filters = [SETUP_FILTER[1], *ema]  # the SETUP_SCANS setups' filters; each setup also lists its own
     if SETUP_ABOVE_EMA:  # last close above the EMA, from the bars (live during market hours, like the chart)
         col, flag = BAR_FIELDS.index(SETUP_ABOVE_EMA), f"above_ema_{SETUP_ABOVE_EMA[3:]}"
-        rows = {r["symbol"]: r for r in filt}
+        rows = {**breakouts, **{r["symbol"]: r for r in filt}}
 
         def above(sym):
             last = (charts[sym]["daily"] or [None])[-1]
@@ -598,7 +617,6 @@ def take_setups(con, now=None):
             st["symbols"] = [sym for sym in st["symbols"] if sym in keep]
         stocks = [st for st in stocks if st["symbol"] in keep]
         charts = {sym: c for sym, c in charts.items() if sym in keep}
-        filters.append(f"above EMA {SETUP_ABOVE_EMA[3:]}")
 
     live = in_market_hours(now, "in")
     data = {"filter": {"id": SETUP_FILTER[0], "name": SETUP_FILTER[1], "count": len(filt)}, "filters": filters,
@@ -632,7 +650,7 @@ def setups_due(con, now=None):
 
 def _setup_key(data):
     """What defines the setups: their scans and filters. Rows stored under another definition don't count toward age."""
-    return sorted(st["id"] for st in data.get("setups", [])), data.get("filters")
+    return sorted((st["id"], st.get("filters")) for st in data.get("setups", [])), data.get("filters")
 
 
 def _setup_since(con, latest, data):
