@@ -291,6 +291,8 @@ function renderView() {
   // breadth-only controls (the Setups scans are India's, at their own criteria)
   $("viewSeg").hidden = $("metricSeg").hidden = setupsPage;
   $("marketSeg").hidden = setupsPage || state.markets.length < 2;
+  // the Setups scans are India's: no Setups button while the Breadth page shows another market
+  document.querySelector('#pageSeg [data-page="setups"]').hidden = !setupsPage && state.market !== "in";
 }
 $("pageSeg").addEventListener("click", e => {
   const p = e.target.dataset.page; if (!p || p === state.page) return;
@@ -342,6 +344,7 @@ function renderMarketSeg() {
   $("marketSeg").hidden = state.page === "setups" || state.markets.length < 2;
   $("marketSeg").innerHTML = state.markets.map(m =>
     `<button data-market="${m.id}" aria-pressed="${m.id === state.market}">${esc(m.name)}</button>`).join("");
+  renderView();  // the Setups button follows the market
 }
 $("marketSeg").addEventListener("click", e => {
   const m = e.target.dataset.market; if (!m || m === state.market) return;
@@ -663,7 +666,7 @@ function renderSetups() {
   }
   const tip = "Prices and the last bar are intraday. The scans themselves are from the close of the date shown.";
   $("subtitle").innerHTML = (d.live ? `<span class="live" title="${esc(tip)}">LIVE ${esc((d.fetched_at || "").slice(11, 16))}</span>` : "") +
-    esc(`India · ${setupsText()} · scans of ${fmtDate(d.date)}`);
+    `India · <span title="${esc(setupsText())}">Setups</span> · scans of ${esc(fmtDate(d.date))}`;  // the definitions on hover
   renderSetupList(); renderSetupChart();
 }
 
