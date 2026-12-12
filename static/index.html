@@ -157,7 +157,8 @@ h2 .dot { width: 10px; height: 10px; border-radius: 3px; }
 .clegend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 18px; }
 .clegend .k { color: var(--muted); }
 .clegend .sw { display: inline-block; width: 12px; height: 2px; border-radius: 1px; vertical-align: 3px; margin-right: 4px; opacity: .6; }
-.clegend .sw.range { width: 12px; height: 9px; vertical-align: -1px; border-radius: 2px; background: var(--base); opacity: .25; }
+.clegend .sw.range { width: 12px; height: 9px; vertical-align: -1px; border-radius: 1.5px; opacity: 1;
+  background: color-mix(in srgb, var(--base) 18%, transparent); border: 1px dashed var(--base); box-sizing: border-box; }
 .clegend .sw.base { width: 15px; background: repeating-linear-gradient(90deg, var(--base) 0 4px, transparent 4px 7px); opacity: 1; }
 .chart { position: relative; width: 100%; touch-action: pan-y; }
 .chart svg { display: block; width: 100%; user-select: none; }
@@ -979,10 +980,12 @@ function drawChart() {
     const lx = x1 - 5 * step - 4, right = lx - x0 > label.length * 6.5 + 4, ly = +yp - 5 < M.t + 10 ? +yp + 14 : +yp - 5;
     svg += `<text x="${f1(right ? lx : x0 + 4)}" y="${f1(ly)}" text-anchor="${right ? "end" : "start"}" style="fill:var(--base-fill);font-weight:600">${esc(label)}</text>`;
   }
-  // the consolidation range (Tight Consolidation): light green over its bars, from their high to their low
+  // the consolidation range (Tight Consolidation): light green over its bars, from their high to their low, in a
+  // dashed rounded box
   if (showRange) {
     const x0 = range.from < bars[0].date ? M.l : x(at(range.from)) - step / 2, x1 = x(at(range.to)) + step / 2;
-    svg += `<rect x="${f1(x0)}" y="${f1(y(range.top))}" width="${f1(Math.max(1, x1 - x0))}" height="${f1(y(range.bottom) - y(range.top))}" fill="var(--base)" fill-opacity=".1"/>`;
+    const rw = Math.max(1, x1 - x0), rr = Math.min(2, rw / 10);  // corners: barely rounded, less on a narrow box
+    svg += `<rect x="${f1(x0)}" y="${f1(y(range.top))}" width="${f1(rw)}" height="${f1(y(range.bottom) - y(range.top))}" rx="${f1(rr)}" fill="var(--base)" fill-opacity=".1" stroke="var(--base)" stroke-width="1.25" stroke-dasharray="4 3"/>`;
   }
   // volume, then OHLC bars (high-low line, open tick left, close tick right), then EMAs on top
   if (hasVol) {
@@ -1100,7 +1103,8 @@ async function downloadChartPng() {
   }
   const range = rangeOf(st);
   if (range) {
-    g.fillStyle = v("--base"); g.globalAlpha = .25; g.fillRect(lx, ly - 9, 12, 9); g.globalAlpha = 1;
+    g.fillStyle = v("--base"); g.globalAlpha = .18; g.beginPath(); g.roundRect(lx, ly - 9, 12, 9, 1); g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = v("--base"); g.lineWidth = 1; g.setLineDash([2, 1.5]); g.beginPath(); g.roundRect(lx + .5, ly - 8.5, 11, 8, 1); g.stroke(); g.setLineDash([]);
     run(lx + 17, ly, [[`Consolidation ${range.days}d · ${range.pct.toFixed(1)}% range`, v("--ink-2"), `12px ${font}`]]);
   }
   g.font = `12px ${font}`; g.fillStyle = v("--muted"); g.textAlign = "right";

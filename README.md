@@ -132,7 +132,7 @@ Laid out like Trendvue's watchlist, using the full window width (the chart also 
 - **Base and range on the chart:** a Base Breakout stock's base is shaded Forest green from its pivot (the base's high)
   down to its lowest low, from the pivot to the breakout (the first daily close above the pivot), with a dashed Vivid
   green line at the pivot labelled with the base's length and depth, e.g. `94 days · 17% deep`. A stock in Tight
-  Consolidation gets its range shaded light Vivid green: its last `consolidation_days` daily bars up to the scan's
+  Consolidation gets its range shaded light Vivid green in a dashed Vivid green box with barely rounded corners: its last `consolidation_days` daily bars up to the scan's
   session, from their highest high to their lowest low. Trendvue gives only the days, so the range comes from the bars.
   Both are in the legend too.
 - **↓ PNG** downloads the chart as shown (timeframe, range, light or dark theme) as a 3× PNG for sharing, with a header
