@@ -129,6 +129,14 @@ Laid out like Trendvue's watchlist, using the full window width (the chart also 
   EMA 20/50/200 and volume, **Daily** (1M/3M/6M/1Y) or **Weekly** (6M/1Y/3Y/5Y), remembered between visits. Hover for a
   bar's values. Above it: price, 1D move and market cap. The symbol links to its Trendvue page, plus a
   TradingView link.
+- **Base and range on the chart:** a Base Breakout stock's base is shaded Forest green from its pivot (the base's high)
+  down to its lowest low, from the pivot to the breakout (the first daily close above the pivot), with a dashed Vivid
+  green line at the pivot labelled with the base's length and depth, e.g. `Base 94d · 17% deep`. A stock in Tight
+  Consolidation gets its range shaded light Vivid green: its last `consolidation_days` daily bars up to the scan's
+  session, from their highest high to their lowest low. Trendvue gives only the days, so the range comes from the bars.
+  Both are in the legend too.
+- **↓ PNG** downloads the chart as shown (timeframe, range, light or dark theme) as a 3× PNG for sharing, with a header
+  (symbol, company, price and 1D move, market cap, sector › industry, scans, timeframe) and the legend.
 - **Scans:** after the sector and industry, a tag for each scan the stock is in; Top Movers adds the periods it leads,
   e.g. `Top Movers 1Y`, and Base Breakout the base's length in sessions, e.g. `Base Breakout 94d` (hover for its pivot).
 - **Strong sectors:** the sector name above the chart is shaded green when it's one of India's 5 strongest sectors

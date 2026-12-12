@@ -14,6 +14,8 @@
   --mid: #f0efec; --hover: rgba(11,11,11,0.04);
   --price-bar: #0b0b0b;
   --ema20: #2a78d6; --ema50: #eb6834; --ema200: #1baf7a;
+  --base: #00a843;  /* pivot line (Base Breakout) and consolidation range shading */
+  --base-fill: #006300;  /* Base Breakout: base shading */
   --strong-bg: #008300;  /* white text 4.95:1 */
 }
 @media (prefers-color-scheme: dark) {
@@ -24,6 +26,7 @@
     --mid: #383835; --hover: rgba(255,255,255,0.05);
     --price-bar: #f0efec;  /* black bars would vanish on the dark surface */
     --ema20: #3987e5; --ema50: #d95926; --ema200: #199e70;
+    --base: #2ee66b; --base-fill: #0ca30c;
     --strong-bg: #118a11;  /* white text 4.5:1, 3.9:1 against the dark surface */
   }
 }
@@ -146,11 +149,12 @@ h2 .dot { width: 10px; height: 10px; border-radius: 3px; }
 .cstats a { color: var(--ink-2); }
 .ctools { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
 .ctools .cnav { margin-left: 4px; }
-.ctools .seg button { padding: 3px 9px; font-size: 13px; }
+.ctools .seg button, .ctools #chartPng { padding: 3px 9px; font-size: 13px; }
 .clegend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 18px; }
 .clegend .k { color: var(--muted); }
 .clegend .sw { display: inline-block; width: 12px; height: 2px; border-radius: 1px; vertical-align: 3px; margin-right: 4px; opacity: .6; }
-.clegend .sw.base { height: 0; border-top: 2px dashed var(--up-text); background: none; opacity: 1; }
+.clegend .sw.range { width: 12px; height: 9px; vertical-align: -1px; border-radius: 2px; background: var(--base); opacity: .25; }
+.clegend .sw.base { width: 15px; background: repeating-linear-gradient(90deg, var(--base) 0 4px, transparent 4px 7px); opacity: 1; }
 .chart { position: relative; width: 100%; touch-action: pan-y; }
 .chart svg { display: block; width: 100%; user-select: none; }
 .chart text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--muted); font-variant-numeric: tabular-nums; }
@@ -715,7 +719,8 @@ function renderSetupChart() {
         ${notes ? "" : `<div class="seg" id="freqSeg" role="group" aria-label="Timeframe">${Object.keys(RANGES).map(f =>
           `<button data-freq="${f}" aria-pressed="${f === setups.freq}">${f === "daily" ? "Daily" : "Weekly"}</button>`).join("")}</div>
         <div class="seg" id="rangeSeg" role="group" aria-label="Range">${Object.keys(RANGES[setups.freq]).map(r =>
-          `<button data-range="${r}" aria-pressed="${r === setups.range[setups.freq]}">${r}</button>`).join("")}</div>`}
+          `<button data-range="${r}" aria-pressed="${r === setups.range[setups.freq]}">${r}</button>`).join("")}</div>
+        <button id="chartPng" title="Download this chart, at the timeframe and range shown, as a high-resolution PNG image for sharing">↓ PNG</button>`}
         <div class="cnav"><button id="setPrev" aria-label="Previous stock (↑)" title="Previous stock (↑)" ${i <= 0 ? "disabled" : ""}>‹</button>${i + 1} / ${list.length}<button id="setNext" aria-label="Next stock (↓)" title="Next stock (↓)" ${i >= list.length - 1 ? "disabled" : ""}>›</button></div>
         ${hasNotes ? `<div class="seg" id="panelSeg" role="group" aria-label="Show">${[["chart", "Chart"], ["notes", "Notes"]].map(([p, label]) =>
           `<button data-panel="${p}" aria-pressed="${(p === "notes") === notes}" title="${p === "notes" ? "Triage notes: what's driving the stock, its sector and industry, results, ownership, earnings quality" : "Price chart"} (N)">${label}</button>`).join("")}</div>` : ""}
@@ -731,6 +736,7 @@ function renderSetupChart() {
   if (notes) return renderNotes(st);
   $("freqSeg").onclick = e => { const f = e.target.dataset.freq; if (f && f !== setups.freq) { setups.freq = f; saveChartPrefs(); renderSetupChart(); } };
   $("rangeSeg").onclick = e => { const r = e.target.dataset.range; if (r) { setups.range[setups.freq] = r; saveChartPrefs(); renderSetupChart(); } };
+  $("chartPng").onclick = () => downloadChartPng().catch(e => { $("status").textContent = `Could not make the image: ${e.message}`; });
   drawChart();
 }
 // Chart | Notes: one at a time, at the full width of the area; remembered, and N switches between them.
@@ -886,6 +892,18 @@ function baseOf(st) {
   const low = Math.min(...src.map(b => b[3]).filter(v => v > 0));
   return low < p ? { from, to: brk, pivot: p, low, depth: (1 - low / p) * 100 } : null;
 }
+// A Tight Consolidation stock's range: the scan's consolidation_days daily bars ending on the scan's session (during
+// market hours the live bar comes after it), from their highest high to their lowest low. Null if it has none.
+function rangeOf(st) {
+  const n = st.consolidation_days, daily = ((setups.data.charts || {})[st.symbol] || {}).daily || [];
+  if (!(n > 0) || !daily.length) return null;
+  let end = daily.findIndex(b => b[0] === setups.data.date);
+  if (end < 0) end = daily.length - 1;
+  const seg = daily.slice(Math.max(0, end - n + 1), end + 1).filter(b => b[2] > 0 && b[3] > 0);
+  if (!seg.length) return null;
+  const top = Math.max(...seg.map(b => b[2])), bottom = Math.min(...seg.map(b => b[3]));
+  return { from: seg[0][0], to: seg[seg.length - 1][0], top, bottom, days: n, pct: (top / bottom - 1) * 100 };
+}
 function drawChart() {
   const el = $("chart"); if (!el) return;
   const st = curList()[selIndex()];
@@ -905,10 +923,12 @@ function drawChart() {
   const x = j => M.l + step * (j + 0.5);
   const base = baseOf(st), at = d => { const j = bars.findIndex(b => b.date >= d); return j < 0 ? n - 1 : j; };
   const showBase = base && base.to >= bars[0].date;  // the base reaches into the visible bars
+  const range = rangeOf(st), showRange = range && range.to >= bars[0].date;
   let lo = Infinity, hi = -Infinity;
   for (const b of bars) for (const k of ["low", "high", "ema20", "ema50", "ema200"])
     if (b[k] > 0) { lo = Math.min(lo, b[k]); hi = Math.max(hi, b[k]); }
   if (showBase) { lo = Math.min(lo, base.low); hi = Math.max(hi, base.pivot); }
+  if (showRange) { lo = Math.min(lo, range.bottom); hi = Math.max(hi, range.top); }
   const pad = (Math.log(hi) - Math.log(lo)) * 0.05 || 0.01, l0 = Math.log(lo) - pad, l1 = Math.log(hi) + pad;
   const y = v => M.t + ph * (1 - (Math.log(v) - l0) / (l1 - l0));
   const yInv = py => Math.exp(l0 + (1 - (py - M.t) / ph) * (l1 - l0));
@@ -936,11 +956,23 @@ function drawChart() {
   svg += placed.map(c => `<line x1="${f1(x(c.j))}" x2="${f1(x(c.j))}" y1="${M.t}" y2="${M.t + ih}" stroke="var(--grid)" stroke-opacity=".6"/>` +
     `<text x="${f1(x(c.j))}" y="${H - 6}" text-anchor="middle"${c.year ? ` style="fill:var(--ink-2)"` : ""}>${c.label}</text>`).join("");
 
-  // the base (Base Breakout): light green from the pivot down to the base's low, and a dashed green line at the pivot
+  // the base (Base Breakout): light green from the pivot down to the base's low, and a dashed green line at the pivot,
+  // both from the pivot to the breakout bar
   if (showBase) {
     const x0 = base.from < bars[0].date ? M.l : x(at(base.from)), x1 = x(at(base.to)), yp = f1(y(base.pivot));
-    svg += `<rect x="${f1(x0)}" y="${yp}" width="${f1(Math.max(0, x1 - x0))}" height="${f1(y(base.low) - y(base.pivot))}" fill="var(--up-text)" fill-opacity=".1"/>` +
-      `<line x1="${f1(x0)}" x2="${M.l + iw}" y1="${yp}" y2="${yp}" stroke="var(--up-text)" stroke-width="1.25" stroke-dasharray="5 4"/>`;
+    svg += `<rect x="${f1(x0)}" y="${yp}" width="${f1(Math.max(0, x1 - x0))}" height="${f1(y(base.low) - y(base.pivot))}" fill="var(--base-fill)" fill-opacity=".1"/>` +
+      `<line x1="${f1(x0)}" x2="${f1(x1)}" y1="${yp}" y2="${yp}" stroke="var(--base)" stroke-width="1.25" stroke-dasharray="5 4"/>`;
+    // its length and depth over the line, ending 5 bars before the breakout (from the line's left end when the base is
+    // too narrow), below the line when it's at the top of the chart; style="", since the .chart text rule would
+    // override a fill attribute
+    const label = `Base ${st.base_days != null ? st.base_days + "d · " : ""}${base.depth.toFixed(0)}% deep`;
+    const lx = x1 - 5 * step - 4, right = lx - x0 > label.length * 6.5 + 4, ly = +yp - 5 < M.t + 10 ? +yp + 14 : +yp - 5;
+    svg += `<text x="${f1(right ? lx : x0 + 4)}" y="${f1(ly)}" text-anchor="${right ? "end" : "start"}" style="fill:var(--base-fill);font-weight:600">${esc(label)}</text>`;
+  }
+  // the consolidation range (Tight Consolidation): light green over its bars, from their high to their low
+  if (showRange) {
+    const x0 = range.from < bars[0].date ? M.l : x(at(range.from)) - step / 2, x1 = x(at(range.to)) + step / 2;
+    svg += `<rect x="${f1(x0)}" y="${f1(y(range.top))}" width="${f1(Math.max(1, x1 - x0))}" height="${f1(y(range.bottom) - y(range.top))}" fill="var(--base)" fill-opacity=".1"/>`;
   }
   // volume, then OHLC bars (high-low line, open tick left, close tick right), then EMAs on top
   if (hasVol) {
@@ -979,7 +1011,9 @@ function drawChart() {
       (hasVol ? `<span><span class="k">Vol</span> ${fmtV(b.volume)}</span>` : "") +
       EMAS.map(([k, l]) => `<span><span class="sw" style="background:var(--${k})"></span>${l}</span>`).join("") +  // key only, no values
       (base ? `<span title="${esc(`Base from ${fmtDate(base.from)} to the breakout on ${fmtDate(base.to)}: pivot (dashed) ₹${fmtP(base.pivot)}, low ₹${fmtP(base.low)}`)}">` +
-        `<span class="sw base"></span>Base ${st.base_days ?? ""}${st.base_days != null ? "d" : ""} · pivot ${fmtP(base.pivot)} · ${base.depth.toFixed(0)}% deep</span>` : "");
+        `<span class="sw base"></span>Base ${st.base_days ?? ""}${st.base_days != null ? "d" : ""} · pivot ${fmtP(base.pivot)} · ${base.depth.toFixed(0)}% deep</span>` : "") +
+      (range ? `<span title="${esc(`Tight Consolidation for ${range.days} sessions, ${fmtDate(range.from)} to ${fmtDate(range.to)}: high ₹${fmtP(range.top)}, low ₹${fmtP(range.bottom)}`)}">` +
+        `<span class="sw range"></span>Consolidation ${range.days}d · ${range.pct.toFixed(1)}% range</span>` : "");
   };
   legend(n - 1);
   const svgEl = el.querySelector("svg"), hit = $("xhit"), xh = $("xhair");
@@ -1000,6 +1034,73 @@ function drawChart() {
   hit.addEventListener("pointermove", move);
   hit.addEventListener("pointerdown", move);
   hit.addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); legend(n - 1); });
+}
+// ↓ PNG: the chart as shown (timeframe, range, theme) at 3x, with a header (symbol, company, price, sector, scans,
+// timeframe) and the legend, so the image stands on its own when shared. The SVG's colours come from the page's CSS
+// (variables, classes), which an image doesn't see: they're copied onto each element first.
+async function downloadChartPng() {
+  const svg = document.querySelector("#chart svg"), st = curList()[selIndex()];
+  if (!svg || !st) return;
+  const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height, S = 3, PAD = 20;
+  const clone = svg.cloneNode(true), from = svg.querySelectorAll("*"), to = clone.querySelectorAll("*");
+  const PAINT = ["fill", "fill-opacity", "stroke", "stroke-opacity", "stroke-width", "stroke-dasharray", "opacity",
+                 "font-family", "font-size", "font-weight", "font-variant-numeric", "text-anchor"];
+  from.forEach((el, k) => { const cs = getComputedStyle(el); to[k].setAttribute("style", PAINT.map(q => `${q}:${cs.getPropertyValue(q)}`).join(";")); });
+  clone.querySelector("#xhair")?.remove(); clone.querySelector("#xhit")?.remove();
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg"); clone.setAttribute("width", W); clone.setAttribute("height", H);
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
+  const img = new Image();
+  try { await new Promise((ok, fail) => { img.onload = ok; img.onerror = () => fail(new Error("the chart didn't render")); img.src = url; }); }
+  finally { URL.revokeObjectURL(url); }
+
+  const css = getComputedStyle(document.documentElement), v = k => css.getPropertyValue(k).trim();
+  const font = getComputedStyle(document.body).fontFamily, HEAD = 58, LEG = 30;
+  const cv = Object.assign(document.createElement("canvas"), { width: (W + 2 * PAD) * S, height: (H + HEAD + LEG + 2 * PAD) * S });
+  const g = cv.getContext("2d");
+  g.scale(S, S);
+  g.fillStyle = v("--surface"); g.fillRect(0, 0, W + 2 * PAD, H + HEAD + LEG + 2 * PAD);
+  // text runs left to right: [text, colour, font]; returns the x after it
+  const run = (x0, yy, parts) => parts.reduce((xx, [t, c, f]) => { g.font = f; g.fillStyle = c; g.fillText(t, xx, yy); return xx + g.measureText(t).width; }, x0);
+  const tf = `${setups.freq === "daily" ? "Daily" : "Weekly"} · ${setups.range[setups.freq]}`;
+  const lastDate = (((setups.data.charts || {})[st.symbol] || {})[setups.freq] || []).slice(-1)[0]?.[0];
+  g.textBaseline = "alphabetic";
+  run(PAD, PAD + 18, [[st.symbol, v("--ink"), `650 20px ${font}`], ["  " + (st.company || ""), v("--ink-2"), `14px ${font}`]]);
+  g.font = `600 14px ${font}`; g.fillStyle = v("--ink"); g.textAlign = "right";
+  g.fillText(tf, PAD + W, PAD + 18); g.textAlign = "left";
+  const chg = r1(st.change_1d), scans = scansOf(st.symbol).map(su => su.name + (su.id === "base_breakouts" && st.base_days != null ? ` ${st.base_days}d`
+    : su.id === "top_movers" && st.movers?.length ? ` ${st.movers.join("/")}` : ""));
+  run(PAD, PAD + 42, [[`₹${fmtP(st.close)} `, v("--ink"), `13px ${font}`],
+    [fmtPct(st.change_1d), v(chg > 0 ? "--up-text" : chg < 0 ? "--down-text" : "--muted"), `600 13px ${font}`],
+    [[st.mcap != null ? `₹${Math.round(st.mcap).toLocaleString("en-IN")} cr` : "", st.industry ? `${st.sector} › ${st.industry}` : "", scans.join(", ")]
+      .filter(Boolean).map(t => "   ·   " + t).join(""), v("--ink-2"), `13px ${font}`]]);
+  g.drawImage(img, PAD, PAD + HEAD, W, H);
+  // legend: EMA keys, the base, then the source on the right
+  let lx = PAD; const ly = PAD + HEAD + H + 20;
+  g.lineWidth = 2;
+  for (const [k, label] of EMAS) {
+    g.strokeStyle = v("--" + k); g.globalAlpha = .6; g.setLineDash([]);
+    g.beginPath(); g.moveTo(lx, ly - 4); g.lineTo(lx + 14, ly - 4); g.stroke(); g.globalAlpha = 1;
+    lx = run(lx + 19, ly, [[label, v("--ink-2"), `12px ${font}`]]) + 14;
+  }
+  const base = baseOf(st);
+  if (base) {
+    g.strokeStyle = v("--base"); g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(lx, ly - 4); g.lineTo(lx + 16, ly - 4); g.stroke(); g.setLineDash([]);
+    lx = run(lx + 21, ly, [[`Base ${st.base_days != null ? st.base_days + "d · " : ""}pivot ${fmtP(base.pivot)} · ${base.depth.toFixed(0)}% deep`, v("--ink-2"), `12px ${font}`]]) + 14;
+  }
+  const range = rangeOf(st);
+  if (range) {
+    g.fillStyle = v("--base"); g.globalAlpha = .25; g.fillRect(lx, ly - 9, 12, 9); g.globalAlpha = 1;
+    run(lx + 17, ly, [[`Consolidation ${range.days}d · ${range.pct.toFixed(1)}% range`, v("--ink-2"), `12px ${font}`]]);
+  }
+  g.font = `12px ${font}`; g.fillStyle = v("--muted"); g.textAlign = "right";
+  g.fillText(lastDate ? `${setups.freq === "weekly" ? "Week of " : ""}${fmtBarDate(lastDate)}` : "", PAD + W, ly);
+
+  const blob = await new Promise(ok => cv.toBlob(ok, "image/png"));
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob),
+    download: `${st.symbol} ${tf.replace(" · ", " ")} ${lastDate || setups.data.date}.png` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $("status").textContent = `Downloaded ${st.symbol}'s ${tf} chart as a PNG (${cv.width}×${cv.height}).`;
 }
 let chartResizeFrame = 0, chartWidth = 0;
 new ResizeObserver(() => {
