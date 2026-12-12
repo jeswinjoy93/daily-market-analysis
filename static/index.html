@@ -965,7 +965,7 @@ function drawChart() {
     // its length and depth over the line, ending 5 bars before the breakout (from the line's left end when the base is
     // too narrow), below the line when it's at the top of the chart; style="", since the .chart text rule would
     // override a fill attribute
-    const label = `Base ${st.base_days != null ? st.base_days + "d · " : ""}${base.depth.toFixed(0)}% deep`;
+    const label = `${st.base_days != null ? st.base_days + " days · " : ""}${base.depth.toFixed(0)}% deep`;
     const lx = x1 - 5 * step - 4, right = lx - x0 > label.length * 6.5 + 4, ly = +yp - 5 < M.t + 10 ? +yp + 14 : +yp - 5;
     svg += `<text x="${f1(right ? lx : x0 + 4)}" y="${f1(ly)}" text-anchor="${right ? "end" : "start"}" style="fill:var(--base-fill);font-weight:600">${esc(label)}</text>`;
   }
