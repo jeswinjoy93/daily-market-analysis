@@ -985,7 +985,7 @@ function drawChart() {
   if (showRange) {
     const x0 = range.from < bars[0].date ? M.l : x(at(range.from)) - step / 2, x1 = x(at(range.to)) + step / 2;
     const rw = Math.max(1, x1 - x0), rr = Math.min(2, rw / 10);  // corners: barely rounded, less on a narrow box
-    svg += `<rect x="${f1(x0)}" y="${f1(y(range.top))}" width="${f1(rw)}" height="${f1(y(range.bottom) - y(range.top))}" rx="${f1(rr)}" fill="var(--base)" fill-opacity=".1" stroke="var(--base)" stroke-width="1.25" stroke-dasharray="4 3"/>`;
+    svg += `<rect x="${f1(x0)}" y="${f1(y(range.top))}" width="${f1(rw)}" height="${f1(y(range.bottom) - y(range.top))}" rx="${f1(rr)}" fill="var(--base)" fill-opacity=".1" stroke="var(--base)" stroke-width="1" stroke-dasharray="2 1"/>`;
   }
   // volume, then OHLC bars (high-low line, open tick left, close tick right), then EMAs on top
   if (hasVol) {
