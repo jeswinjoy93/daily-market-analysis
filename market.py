@@ -7,7 +7,7 @@ Usage (MARKET = in | us, default in; MARKETS = comma-separated, e.g. in,us):
                                               # (with India, both also fetch the Setups scans: see take_setups)
     python3 market.py setups                  # fetch the Setups scans (India) now
     python3 market.py triage [force]          # notes on the latest setups' stocks now (see triage.py)
-    python3 market.py nse                     # NSE's price bands and F&O lists (India) now (see take_nse_flags)
+    python3 market.py circuits                # NSE stocks' circuit limits and F&O lots (India) now (see take_circuits)
     python3 market.py compare [METRIC] [MARKET]   # print latest vs previous in the terminal
     python3 market.py export DIR [MARKETS]    # static site (index.html + data/<market>/*.json); default: markets with data
     python3 market.py next-wait [MARKETS]     # seconds until the next update is due (used by the GitHub workflow)
@@ -17,10 +17,11 @@ import hashlib
 import io
 import json
 import os
-import re
 import shutil
 import sqlite3
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -59,12 +60,14 @@ BREAKOUT_MIN_BASE = 62
 MOVER_PERIODS = ("1d", "1w", "1m", "3m", "1y")  # Top Movers rows flag the periods they lead: is_1d, is_1w, ...
 CHART_BARS = 260  # bars per chart and timeframe: covers Trendvue's longest ranges (daily 1Y = 252, weekly 5Y = 260)
 REFRESH_MIN = 5  # minutes between live updates (GitHub workflow and local server)
-# NSE's daily files (India): each NSE stock's price band (its circuit limit: 2/5/10/20%, or none), the F&O stocks with
-# their lot sizes, and the F&O stocks in the ban period for the next session. Shown next to NSE stocks on the page.
-NSE_ARCHIVE = "https://nsearchives.nseindia.com/content/"
-NSE_FILES = {"bands": NSE_ARCHIVE + "equities/sec_list.csv", "fno": NSE_ARCHIVE + "fo/fo_mktlots.csv",
-             "ban": NSE_ARCHIVE + "fo/fo_secban.csv"}
-NSE_REFRESH_MIN = 60  # minutes between fetches (NSE updates them once a day, the ban list in the evening)
+# Circuit limits and F&O (India), shown next to NSE stocks on the page: from Dhan's public instrument list (~38 MB,
+# updated before each session's open), which has each stock's circuit prices for the session (the band % follows from
+# them) and the F&O stock futures with their lot sizes. NSE's own files match it, but NSE refuses GitHub's servers.
+CIRCUITS_URL = "https://images.dhan.co/api-data/api-scrip-master-detailed.csv"
+CIRCUIT_BANDS = (2, 5, 10, 20)  # NSE's price bands, %
+# equity, InvIT and REIT series, in order of preference for a symbol listed in several
+CIRCUIT_SERIES = ("EQ", "BE", "BZ", "SM", "ST", "SZ", "IV", "RR")
+CIRCUITS_REFRESH_MIN = 60  # minutes between checks; the file is downloaded again only when it changed (If-Modified-Since)
 LIVE_PROBE_TOLERANCE = 1.0  # % points between the live 1D and today's still-forming bar (refreshed on separate cycles)
 
 # Per-market settings. Times are the market's local time. min_mcap is in the unit stored in
@@ -142,12 +145,12 @@ CREATE TABLE IF NOT EXISTS triage (            -- India: notes on the setups' st
     data        TEXT NOT NULL,                 -- JSON: facts, filings, news, and the DeepSeek notes (null without a key)
     PRIMARY KEY (snap_date, kind, name)
 );
-CREATE TABLE IF NOT EXISTS nse_flags (         -- India: NSE's price bands and F&O lists (take_nse_flags), latest fetch only
+CREATE TABLE IF NOT EXISTS circuit_flags (     -- India: NSE stocks' circuit limits and F&O lots (take_circuits), latest only
     symbol      TEXT PRIMARY KEY,              -- NSE symbol
-    band        TEXT,                          -- circuit limit in %: '2' | '5' | '10' | '20' | 'none' (no fixed band)
+    band        INTEGER,                       -- circuit limit, %: 2 | 5 | 10 | 20; NULL for F&O stocks (no fixed band)
     fno_lot     INTEGER,                       -- F&O lot size (nearest expiry); NULL = not in F&O
-    ban         TEXT,                          -- in the F&O ban for this session (YYYY-MM-DD); NULL = not banned
-    fetched_at  TEXT NOT NULL                  -- ISO time with UTC offset
+    fetched_at  TEXT NOT NULL,                 -- last check, ISO time with UTC offset
+    modified    TEXT                           -- the source file's Last-Modified
 );
 """
 
@@ -165,6 +168,7 @@ def connect(market="in"):
     for col in ("exchange TEXT", "price REAL", "high_52w REAL", "change_1w REAL", "change_1m REAL"):
         if col.split()[0] not in cols:
             con.execute(f"ALTER TABLE stock_values ADD COLUMN {col}")
+    con.execute("DROP TABLE IF EXISTS nse_flags")  # circuit_flags' first version, from NSE's own files
     if "provisional" not in {r["name"] for r in con.execute("PRAGMA table_info(snapshots)")}:
         con.execute("ALTER TABLE snapshots ADD COLUMN provisional INTEGER NOT NULL DEFAULT 0")
     return con
@@ -175,19 +179,14 @@ REQUEST_GAP = 1.0  # seconds between stock-list calls; Trendvue allows 120 reque
 
 def fetch_json(url, retries=4, body=None):
     """GET JSON (or POST `body` as JSON), waiting out HTTP 429 rate limits (Retry-After) before retrying."""
-    return json.loads(fetch_bytes(url, retries, body, "application/json").decode("utf-8"))
-
-
-def fetch_bytes(url, retries=4, body=None, accept="*/*"):
-    """GET (or POST `body` as JSON) with fetch_json's retries; the response body as bytes."""
-    headers = {"User-Agent": "daily-market-analysis/1.0", "Accept": accept}
+    headers = {"User-Agent": "daily-market-analysis/1.0", "Accept": "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, headers=headers, data=None if body is None else json.dumps(body).encode())
     for attempt in range(retries + 1):
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                return resp.read()
+                return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             if attempt == retries or not (e.code == 429 or e.code >= 500):
                 raise
@@ -372,8 +371,8 @@ def top_stocks(con, snap_date, max_dist, n=None, min_mcap_cr=MIN_MCAP_CR):
     that are no more than max_dist % below their 52-week high."""
     rows = con.execute(
         "SELECT st.symbol, st.company, st.industry, st.sector, st.pct_from_52w_high AS dist, st.change_1d, st.change_1w, st.change_1m,"
-        " st.market_cap_cr, st.exchange, f.band, f.fno_lot, f.ban FROM stock_values st JOIN snapshots s ON s.id = st.snapshot_id"
-        " LEFT JOIN nse_flags f ON f.symbol = st.symbol AND st.exchange = 'NSE'"
+        " st.market_cap_cr, st.exchange, f.band, f.fno_lot FROM stock_values st JOIN snapshots s ON s.id = st.snapshot_id"
+        " LEFT JOIN circuit_flags f ON f.symbol = st.symbol AND st.exchange = 'NSE'"
         " WHERE s.snap_date = ? AND st.pct_from_52w_high IS NOT NULL AND st.market_cap_cr >= ? AND st.pct_from_52w_high >= ?"
         " ORDER BY st.pct_from_52w_high DESC, st.symbol",
         (snap_date, min_mcap_cr, -max_dist),
@@ -381,7 +380,7 @@ def top_stocks(con, snap_date, max_dist, n=None, min_mcap_cr=MIN_MCAP_CR):
     out = {"sector": {}, "industry": {}}
     seen = set()
     for r in rows:
-        d = {k: v for k, v in dict(r).items() if v is not None or k not in NSE_KEYS}  # flags only where NSE has them
+        d = {k: v for k, v in dict(r).items() if v is not None or k not in CIRCUIT_KEYS}  # only where known
         ind = out["industry"].setdefault(r["industry"], [])
         if n is None or len(ind) < n:
             ind.append(d)
@@ -474,7 +473,7 @@ def compare(con, snap_date=None, metric=DEFAULT_METRIC, top_n=5, market="in"):
         "market_name": cfg["name"],
         "mcap_label": cfg["mcap_label"],  # universe: applies to the sector/industry % and to the stock lists
         "max_dist_from_high": _within(metric),
-        "nse_as_of": nse_as_of(con),  # when the stocks' NSE price bands and F&O lists were fetched
+        "circuits_as_of": circuits_as_of(con),  # the date of the circuit limits and F&O list
     }
 
 
@@ -714,77 +713,113 @@ def setups(con):
         first, runs = since[st["symbol"]]
         sessions = sum(1 for b in charts.get(st["symbol"], {}).get("daily") or [] if first <= b[0] <= latest)
         st.update(since=first, age=sessions or runs)
-    flags = nse_flags(con, [st["symbol"] for st in data["stocks"] if (st.get("exchange") or "NSE") == "NSE"])
+    flags = circuit_flags(con, [st["symbol"] for st in data["stocks"] if (st.get("exchange") or "NSE") == "NSE"])
     for st in data["stocks"]:
         st.update(flags.get(st["symbol"], {}))
     import triage  # here, not at the top: triage imports this module
-    return {"date": latest, "fetched_at": row["fetched_at"], "live": bool(row["live"]), "nse_as_of": nse_as_of(con),
+    return {"date": latest, "fetched_at": row["fetched_at"], "live": bool(row["live"]), "circuits_as_of": circuits_as_of(con),
             **data, "bar_fields": BAR_FIELDS, "charts": charts, "triage": triage.load(con, latest)}
 
 
-NSE_KEYS = ("band", "fno_lot", "ban")  # nse_flags columns added to NSE stocks
+CIRCUIT_KEYS = ("band", "fno_lot")  # circuit_flags columns added to NSE stocks
 
 
-def take_nse_flags(con):
-    """Fetch NSE_FILES and replace nse_flags with them. All-or-nothing: a failed fetch, or a file that doesn't look
-    like NSE's, raises and leaves the stored flags unchanged. Unchanged flags only get a new fetched_at."""
-    text = {k: fetch_bytes(u, retries=2).decode("utf-8", "replace") for k, u in NSE_FILES.items()}
-    bands = {}  # symbol -> band; a symbol in several series (rare) takes its EQ row's
-    for r in csv.DictReader(io.StringIO(text["bands"])):
-        sym, band = (r.get("Symbol") or "").strip(), (r.get("Band") or "").strip()
-        if sym and band and (sym not in bands or (r.get("Series") or "").strip() == "EQ"):
-            bands[sym] = "none" if band.lower() == "no band" else band
-    lots, stocks = {}, False  # index derivatives come first, then a "Derivatives on Individual Securities" row
-    for r in csv.reader(io.StringIO(text["fno"])):
-        r = [c.strip() for c in r]
-        if r and r[0].lower().startswith("derivatives on individual"):
-            stocks = True
-        elif stocks and len(r) > 2 and r[1]:
-            lot = next((c for c in r[2:] if c.isdigit()), None)  # nearest expiry's lot
-            if lot:
-                lots[r[1]] = int(lot)
-    lines = text["ban"].splitlines()
-    m = re.search(r"trade date (\d{1,2}-[a-z]{3}-\d{4})", lines[0] if lines else "", re.I)
-    if len(bands) < 1000 or len(lots) < 100 or not m:
-        raise RuntimeError(f"NSE files look wrong ({len(bands)} price bands, {len(lots)} F&O stocks, ban list"
-                           f" {'dated' if m else 'without a date'}); stored flags left unchanged")
-    ban_date = datetime.strptime(m.group(1).title(), "%d-%b-%Y").strftime("%Y-%m-%d")
-    banned = {p[1].strip() for p in (ln.split(",") for ln in lines[1:]) if len(p) > 1 and p[1].strip()}
-    rows = sorted((sym, bands.get(sym), lots.get(sym), ban_date if sym in banned else None)
-                  for sym in set(bands) | set(lots))
+def _band(upper, lower):
+    """The price band (%) from a session's circuit prices: (upper - lower) / (upper + lower), snapped to the nearest
+    of CIRCUIT_BANDS; None if neither price is usable. Tick rounding blurs it for stocks under about ₹10."""
+    try:
+        u, lo = float(upper), float(lower)
+    except (TypeError, ValueError):
+        return None
+    if u <= 0 or lo <= 0 or u <= lo:
+        return None
+    pct = (u - lo) / (u + lo) * 100
+    return min(CIRCUIT_BANDS, key=lambda b: abs(b - pct))
+
+
+def _curl(url, since=None):
+    """GET with curl, not urllib: Dhan's CDN only speaks TLS 1.3, which macOS's system Python (LibreSSL 2.8) can't.
+    Returns (status, Last-Modified, body text); `since` sends If-Modified-Since, so an unchanged file is a bodiless 304.
+    Raises on a failed connection or any status but 200/304."""
+    with tempfile.TemporaryDirectory() as d:
+        head, body = Path(d) / "head", Path(d) / "body"
+        cmd = ["curl", "-sS", "--retry", "2", "--max-time", "180", "-A", "daily-market-analysis/1.0",
+               "-D", str(head), "-o", str(body), "-w", "%{http_code}", *(["-H", f"If-Modified-Since: {since}"] if since else []), url]
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
+        if out.returncode:
+            raise RuntimeError(f"curl failed ({out.returncode}): {out.stderr.strip()}")
+        status = int(out.stdout.strip() or 0)
+        if status not in (200, 304):
+            raise RuntimeError(f"HTTP {status} from {url}")
+        modified = next((ln.split(":", 1)[1].strip() for ln in head.read_text(errors="replace").splitlines()
+                         if ln.lower().startswith("last-modified:")), None)
+        return status, modified, body.read_text(encoding="utf-8", errors="replace") if status == 200 else ""
+
+
+def take_circuits(con, force=False):
+    """Fetch CIRCUITS_URL and replace circuit_flags with each NSE stock's circuit limit and F&O lot. Unless `force`, the
+    file is downloaded only if it changed since the stored one (If-Modified-Since); otherwise only fetched_at changes.
+    All-or-nothing: a failed fetch, or a file that doesn't look right, raises and leaves the stored flags unchanged."""
     now = datetime.now().astimezone().isoformat(timespec="seconds")
-    have = [tuple(r) for r in con.execute("SELECT symbol, band, fno_lot, ban FROM nse_flags ORDER BY symbol")]
+    have = con.execute("SELECT MAX(modified) AS m FROM circuit_flags").fetchone()["m"]
+    status, modified, text = _curl(CIRCUITS_URL, None if force else have)
+    if status == 304:
+        with con:
+            con.execute("UPDATE circuit_flags SET fetched_at = ?", (now,))
+        return {"stored": False, "reason": f"Circuit limits unchanged (file of {have})."}
+    bands, lots, rank = {}, {}, {s: i for i, s in enumerate(CIRCUIT_SERIES)}
+    for r in csv.DictReader(io.StringIO(text)):
+        if r.get("EXCH_ID") != "NSE":
+            continue
+        sym = (r.get("UNDERLYING_SYMBOL") or "").strip()
+        if r.get("INSTRUMENT") == "EQUITY" and r.get("SERIES") in rank and sym:
+            band = _band(r.get("SM_UPPER_LIMIT"), r.get("SM_LOWER_LIMIT"))
+            if band and (sym not in bands or rank[r["SERIES"]] < bands[sym][0]):
+                bands[sym] = (rank[r["SERIES"]], band)
+        elif r.get("INSTRUMENT") == "FUTSTK" and sym and not sym.endswith("NSETEST"):  # skip Dhan's test contracts
+            lot = int(float(r.get("LOT_SIZE") or 0))
+            expiry = r.get("SM_EXPIRY_DATE") or ""
+            if lot > 0 and (sym not in lots or expiry < lots[sym][0]):  # the nearest expiry's lot
+                lots[sym] = (expiry, lot)
+    if len(bands) < 1000 or len(lots) < 100:
+        raise RuntimeError(f"Circuit file looks wrong ({len(bands)} circuit limits, {len(lots)} F&O stocks);"
+                           " stored flags left unchanged")
+    # F&O stocks have no fixed band (NSE's dynamic band starts at ±10% and is widened during the day)
+    rows = sorted((sym, None if sym in lots else bands[sym][1], lots[sym][1] if sym in lots else None)
+                  for sym in set(bands) | set(lots))
+    same = [tuple(r) for r in con.execute("SELECT symbol, band, fno_lot FROM circuit_flags ORDER BY symbol")] == rows
     with con:
-        if have == rows:
-            con.execute("UPDATE nse_flags SET fetched_at = ?", (now,))
-            return {"stored": False, "reason": "NSE flags unchanged."}
-        con.execute("DELETE FROM nse_flags")
-        con.executemany("INSERT INTO nse_flags (symbol, band, fno_lot, ban, fetched_at) VALUES (?, ?, ?, ?, ?)",
-                        [(*r, now) for r in rows])
-    return {"stored": True, "symbols": len(rows), "fno": len(lots), "ban": sorted(banned), "ban_date": ban_date}
+        con.execute("DELETE FROM circuit_flags")
+        con.executemany("INSERT INTO circuit_flags (symbol, band, fno_lot, fetched_at, modified) VALUES (?, ?, ?, ?, ?)",
+                        [(*r, now, modified) for r in rows])
+    return {"stored": not same, "symbols": len(rows), "fno": len(lots), "file": modified}
 
 
-def nse_as_of(con):
-    row = con.execute("SELECT MAX(fetched_at) AS t FROM nse_flags").fetchone()
-    return row["t"] if row else None
+def circuits_as_of(con):
+    """The date (YYYY-MM-DD, India) of the stored circuit limits: the source file's, else the last check's."""
+    row = con.execute("SELECT MAX(modified) AS m, MAX(fetched_at) AS t FROM circuit_flags").fetchone()
+    if row["m"]:
+        from email.utils import parsedate_to_datetime
+        return parsedate_to_datetime(row["m"]).astimezone(ZoneInfo(MARKETS["in"]["tz"])).strftime("%Y-%m-%d")
+    return row["t"][:10] if row["t"] else None
 
 
-def nse_flags_due(con, now=None):
-    """Whether NSE's files should be fetched: none stored, or the stored ones are NSE_REFRESH_MIN old."""
-    t = nse_as_of(con)
+def circuits_due(con, now=None):
+    """Whether to check the circuit file again: none stored, or the last check is CIRCUITS_REFRESH_MIN old."""
+    t = con.execute("SELECT MAX(fetched_at) AS t FROM circuit_flags").fetchone()["t"]
     now = (now or datetime.now()).astimezone()
-    return not t or now - datetime.fromisoformat(t) >= timedelta(minutes=NSE_REFRESH_MIN)
+    return not t or now - datetime.fromisoformat(t) >= timedelta(minutes=CIRCUITS_REFRESH_MIN)
 
 
-def nse_flags(con, symbols):
-    """{symbol: {band, fno_lot, ban}} for the given NSE symbols that have flags (keys only where set)."""
+def circuit_flags(con, symbols):
+    """{symbol: {band, fno_lot}} for the given NSE symbols that have flags (keys only where set)."""
     symbols = list(symbols)
     out = {}
     for i in range(0, len(symbols), 500):
         chunk = symbols[i:i + 500]
-        for r in con.execute(f"SELECT symbol, {', '.join(NSE_KEYS)} FROM nse_flags WHERE symbol IN"
+        for r in con.execute(f"SELECT symbol, {', '.join(CIRCUIT_KEYS)} FROM circuit_flags WHERE symbol IN"
                              f" ({', '.join('?' * len(chunk))})", chunk):
-            out[r["symbol"]] = {k: r[k] for k in NSE_KEYS if r[k] is not None}
+            out[r["symbol"]] = {k: r[k] for k in CIRCUIT_KEYS if r[k] is not None}
     return out
 
 
@@ -890,15 +925,15 @@ if __name__ == "__main__":
                     except Exception as e:
                         print(f"[setups] failed: {e}", file=sys.stderr)
                         failed.append("setups")
-                # NSE's price bands and F&O lists: extra, like the notes, so a failure (NSE refusing the connection)
-                # doesn't fail the run; the flags already stored stay.
-                if cmd == "snapshot" or nse_flags_due(con):
+                # Circuit limits and F&O lots: extra, like the notes, so a failure doesn't fail the run; the flags
+                # already stored stay.
+                if cmd == "snapshot" or circuits_due(con):
                     try:
-                        res = take_nse_flags(con)
-                        print("[nse]", json.dumps(res))
+                        res = take_circuits(con)
+                        print("[circuits]", json.dumps(res))
                         changed = changed or res["stored"]
                     except Exception as e:
-                        print(f"[nse] failed: {e}", file=sys.stderr)
+                        print(f"[circuits] failed: {e}", file=sys.stderr)
                 # Triage notes on the setups (after the close, once per setups session). A failure doesn't fail
                 # the run: the notes are extra, and the next run tries again.
                 import triage
@@ -921,9 +956,9 @@ if __name__ == "__main__":
             res = triage.take_triage(con, force=arg == "force")
         print(json.dumps(res))
         _github_output(changed=str(res["stored"]).lower())
-    elif cmd == "nse":
+    elif cmd == "circuits":  # "force" downloads the file even if unchanged
         with closing(connect("in")) as con:
-            print(json.dumps(take_nse_flags(con)))
+            print(json.dumps(take_circuits(con, force=arg == "force")))
     elif cmd == "next-wait":
         print(next_wait_seconds(_markets_arg(arg, "in")))
     elif cmd == "export":
