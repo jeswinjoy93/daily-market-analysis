@@ -81,6 +81,11 @@ An **India / US** switch picks the market, and a **Strong / All** switch picks t
 Click any row in the cards or the tables to see **its stocks**: every stock within the selected X% of its 52W high (closest first),
 with its company name and its 1-day, 1-week and 1-month moves (live during market hours).
 
+India's NSE stocks carry a chip after the symbol, from NSE's own files (see [NSE circuit limits and F&O](#nse-circuit-limits-and-fo)):
+**20% circuit** (or 10%, 5%, 2%), **F&O** for stocks with futures and options (no fixed circuit), or **F&O ban** in red
+while the stock is in the F&O ban period. Hover a chip for the details. The Setups page shows the same chips in its list,
+in the chart header and on the PNG. BSE-only stocks get no chip, since NSE doesn't list them.
+
 Long names are shortened with "…" so the count always fits on the same line (hover for the full name). On phones the delta drops
 its "pts" unit to leave more room.
 
@@ -281,6 +286,24 @@ live price  = previous close × (1 + live 1D %)
   is measured against its old high, so it looks a little closer to its high than it is. The final data corrects this.
 - A morning fetch before the open stores the previous session's final data. Re-fetching a session overwrites it.
 
+### NSE circuit limits and F&O
+
+Trendvue has no circuit or F&O data, so these come from three files in NSE's public archive (`NSE_FILES`), fetched at most
+hourly (`NSE_REFRESH_MIN`) by `market.py auto`/`snapshot` and by the local server, or right away with `python3 market.py nse`:
+
+| File | Gives |
+|---|---|
+| `nsearchives.nseindia.com/content/equities/sec_list.csv` | Each NSE stock's price band (circuit limit): 2, 5, 10 or 20%, or "No Band" |
+| `…/content/fo/fo_mktlots.csv` | The F&O stocks and their lot sizes (index derivatives are skipped) |
+| `…/content/fo/fo_secban.csv` | The F&O stocks in the ban period for the next session |
+
+- F&O stocks show as "No Band" in the band file: their price band is dynamic (it starts at ±10% and NSE widens it during
+  the day). ETFs are "No Band" too, so F&O membership comes from the lot-size file, not from the band.
+- Only the latest fetch is kept, and it's attached to stocks when the page reads the data. A past session therefore shows
+  today's bands (the tooltip says when NSE's data is from). A ban dated before today isn't shown.
+- Extra, like the triage notes: a failed fetch (NSE often refuses unknown clients, including Python's default
+  User-Agent) or a file that doesn't look like NSE's leaves the stored flags as they were, and doesn't fail the run.
+
 ## Data
 
 The databases are `data/market.db` (India) and `data/market_us.db` (US). Set `MARKET_DB` / `MARKET_DB_US` to use different files.
@@ -291,6 +314,7 @@ The databases are `data/market.db` (India) and `data/market_us.db` (US). Set `MA
 | `segment_values` | India only: Trendvue's numbers per sector/industry for all five thresholds, plus the full raw JSON row |
 | `setups` | India only: per session, each setup's scan size and stocks after the filters (JSON), plus their chart bars for the latest session |
 | `triage` | India only: per setups session, notes on each setup stock and its sector and industry (facts, filings, headlines, DeepSeek notes) |
+| `nse_flags` | India only: NSE's latest price band, F&O lot size and F&O ban date per NSE symbol (one fetch, replaced each time) |
 | `stock_values` | Per stock per session: symbol, company, industry, sector, exchange, `pct_from_52w_high`, `change_1d`/`_1w`/`_1m`, `market_cap_cr` (₹ crore; US$ million for the US), plus the `price` and `high_52w` used |
 
 ## Files

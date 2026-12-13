@@ -79,6 +79,12 @@ h2 .dot { width: 10px; height: 10px; border-radius: 3px; }
 .stock .co { color: var(--muted); font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stock .num, .stocks .hd span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* NSE's circuit limit / F&O status after an NSE stock's symbol (nseChip) */
+.nse { display: inline-block; margin-left: 5px; padding: 0 5px; border: 1px solid var(--axis); border-radius: 4px;
+  font-size: 10.5px; font-weight: 500; line-height: 15px; color: var(--ink-2); white-space: nowrap; vertical-align: 1px; cursor: help; }
+.nse.fno { background: var(--mid); border-color: transparent; color: var(--ink); font-weight: 600; }
+.nse.ban { background: transparent; border-color: var(--down-text); color: var(--down-text); }
+.chd .nse { vertical-align: 3px; }
 .mover .name { font-weight: 550; }
 /* name + (near/total) on one line: long names are cut with "…" (full name on hover), the count always shows */
 .nm { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
@@ -277,6 +283,26 @@ const fmt = v => v == null ? "—" : v.toFixed(1) + "%";
 const fmtD = v => v == null ? "—" : (v > 0 ? "▲ +" : v < 0 ? "▼ " : "") + v.toFixed(1) + `<span class="u"> pts</span>`;  // HTML
 const cls = v => v == null || v === 0 ? "flat" : v > 0 ? "up" : "down";
 const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "";
+// NSE's circuit limit and F&O status for an NSE stock (market.take_nse_flags), as [chip text, tooltip, class], or null.
+// A ban dated before today (India) is stale: the stock is shown as plain F&O.
+const todayIN = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+function nseFlag(st, asOf) {
+  const of = asOf ? `\nNSE data of ${fmtDate(asOf.slice(0, 10))}.` : "";
+  if (st.fno_lot != null) {
+    const fno = `In F&O (lot ${st.fno_lot.toLocaleString("en-IN")}): no fixed circuit limit. NSE applies a dynamic price band` +
+      ` that starts at ±10% and is widened during the day when the price nears it.`;
+    return st.ban && st.ban >= todayIN()
+      ? ["F&O ban", `In the F&O ban period for ${fmtDate(st.ban)}: open interest is above 95% of the market-wide limit,` +
+         ` so F&O trades may only reduce positions.\n${fno}${of}`, "fno ban"]
+      : ["F&O", fno + of, "fno"];
+  }
+  if (!st.band) return null;
+  return st.band === "none" ? ["No circuit", "No fixed price band on NSE." + of, ""]
+    : [`${st.band}% circuit`, `Circuit limit ±${st.band}% (NSE price band): the price can't move more than ${st.band}%` +
+       ` from the previous close in a session.${of}`, ""];
+}
+const nseChip = (st, asOf) => { const f = nseFlag(st, asOf);
+  return f ? `<span class="nse ${f[2]}" title="${esc(f[1])}">${esc(f[0])}</span>` : ""; };
 const pctLabel = () => METRICS.find(m => m[0] === state.metric)[1];
 
 try { const m = localStorage.getItem("metric"); if (METRICS.some(x => x[0] === m)) state.metric = m; } catch (e) {}
@@ -384,7 +410,7 @@ function stocksPanel(kind, name) {
   if (!list || !list.length) return `<div class="stocks"><div class="empty">No stocks with market cap ≥ ${minCap} within ${state.data.max_dist_from_high ?? 10}% of their 52W high.</div></div>`;
   return `<div class="stocks"><div class="hd"><span title="Closest to their 52-week high first">Stock (${list.length})</span><span>1D</span><span>1W</span><span>1M</span></div>` +
     list.map(st => `<div class="stock">
-      <span><span class="sym">${esc(st.symbol)}</span><span class="co">${esc(st.company || "")}</span></span>
+      <span><span class="sym">${esc(st.symbol)}</span>${nseChip(st, state.data.nse_as_of)}<span class="co">${esc(st.company || "")}</span></span>
       ${[st.change_1d, st.change_1w, st.change_1m].map(v => `<span class="num delta ${v == null ? "flat" : cls(r1(v))}">${v == null ? "—" : (r1(v) > 0 ? "+" : "") + r1(v).toFixed(1) + "%"}</span>`).join("")}
     </div>`).join("") + `</div>`;
 }
@@ -682,7 +708,7 @@ function renderSetupList() {
   const d = setups.data, list = curList();
   $("setupList").innerHTML = `<div class="slhd">Setups <span class="nc">(${list.length})</span></div>` +
     (list.length ? list.map(st => `<button class="sitem" role="option" data-sym="${esc(st.symbol)}" aria-selected="${st.symbol === setups.sel}">
-      <span class="srow"><span class="sym">${esc(st.symbol)}</span><span class="age${st.age === 1 ? " new" : ""}" title="${esc(ageTip(st))}">${ageText(st)}</span></span>
+      <span class="srow"><span><span class="sym">${esc(st.symbol)}</span>${nseChip(st, d.nse_as_of)}</span><span class="age${st.age === 1 ? " new" : ""}" title="${esc(ageTip(st))}">${ageText(st)}</span></span>
       <span class="co">${esc(st.company || "")}</span>
     </button>`).join("")
     : `<div class="empty" style="padding:8px">No setup stock passes its filters for this session.</div>`);
@@ -724,7 +750,7 @@ function renderSetupChart() {
     st.mcap != null ? `₹${Math.round(st.mcap).toLocaleString("en-IN")} cr` : "",
   ].filter(Boolean).join(" · ");
   el.innerHTML = `<div class="chd">
-      <div><a class="csym" href="https://trendvue.in/stocks/${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener" title="Open on Trendvue">${esc(st.symbol)}</a>
+      <div><a class="csym" href="https://trendvue.in/stocks/${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener" title="Open on Trendvue">${esc(st.symbol)}</a>${nseChip(st, setups.data.nse_as_of)}
         <span class="cquote">${stats} · <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym)}" target="_blank" rel="noopener">TradingView ↗</a></span></div>
       <div class="ctools">
         ${notes ? "" : `<div class="seg" id="freqSeg" role="group" aria-label="Timeframe">${Object.keys(RANGES).map(f =>
@@ -1084,7 +1110,7 @@ async function downloadChartPng() {
     : su.id === "top_movers" && st.movers?.length ? ` ${st.movers.join("/")}` : ""));
   run(PAD, PAD + 42, [[`₹${fmtP(st.close)} `, v("--ink"), `13px ${font}`],
     [fmtPct(st.change_1d), v(chg > 0 ? "--up-text" : chg < 0 ? "--down-text" : "--muted"), `600 13px ${font}`],
-    [[st.mcap != null ? `₹${Math.round(st.mcap).toLocaleString("en-IN")} cr` : "", st.industry ? `${st.sector} › ${st.industry}` : "", scans.join(", ")]
+    [[st.mcap != null ? `₹${Math.round(st.mcap).toLocaleString("en-IN")} cr` : "", nseFlag(st)?.[0] || "", st.industry ? `${st.sector} › ${st.industry}` : "", scans.join(", ")]
       .filter(Boolean).map(t => "   ·   " + t).join(""), v("--ink-2"), `13px ${font}`]]);
   g.drawImage(img, PAD, PAD + HEAD, W, H);
   // legend: EMA keys, the base, then the source on the right

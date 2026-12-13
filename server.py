@@ -6,7 +6,7 @@ While running, it also fetches each market automatically on its weekdays: a live
 every LIVE_REFRESH_MIN minutes during that market's hours, then every 30 min after its close until that
 day's final data is stored (see market.MARKETS and market.snapshot_due). The Setups scans (India) are
 fetched on the same loop when due (market.setups_due), and after the close their triage notes (triage.triage_due).
-"""
+NSE's price bands and F&O lists are fetched hourly (market.nse_flags_due)."""
 import json
 import os
 import threading
@@ -121,6 +121,12 @@ def auto_snapshot_loop():
                 print("[auto setups]", refresh_setups(), flush=True)
         except Exception as e:
             print("[auto setups] failed:", e, flush=True)
+        try:  # NSE's price bands and F&O lists (India), hourly; a failure keeps the stored ones
+            with closing(market.connect("in")) as con:
+                if market.nse_flags_due(con):
+                    print("[auto nse]", market.take_nse_flags(con), flush=True)
+        except Exception as e:
+            print("[auto nse] failed:", e, flush=True)
         try:  # notes on the setups, after the close (needs DEEPSEEK_API_KEY for the AI part)
             with closing(market.connect("in")) as con:
                 if triage.triage_due(con):
