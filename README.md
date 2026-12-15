@@ -151,6 +151,18 @@ scrolling) stacks above the chart and the page scrolls. The top bar says which s
 - **Right:** the selected stock's chart: black OHLC bars (open tick left, close tick right) on a log scale with
   EMA 20/50/200 and volume, **Daily** (1M/3M/6M/1Y) or **Weekly** (6M/1Y/3Y/5Y), remembered between visits. The legend
   above it shows the EMAs' values, and a bar's values while you hover. Plus ↓ PNG and a TradingView link.
+- **Volume** is coloured as in finallynitin's *Simple Volume with Pocket Pivots* TradingView indicator, so only the bars
+  that matter stand out: **blue** a pocket pivot (an up bar whose volume beats every down bar's volume in the previous 10
+  bars), **green** / **red** an up / down bar on volume above its 50-bar average, **orange** dry volume (a fifth of that
+  average or less, or the lowest volume in a quarter: 63 daily or 13 weekly bars), **grey** everything else. Up and down
+  are the close against the previous close; the average isn't drawn. It's worked out on the stock's whole stored history,
+  so the first bars shown have their lookback (the average starts once there are 20 bars). Hover a bar for its volume,
+  its multiple of the average and its type. Settings: `VOL_AVG`, `PPV_LOOKBACK` and `DRY_FRACTION` in `static/index.html`.
+- **HVE / HVY / HVQ** label a volume bar that is the highest ever (in the 10 years fetched, as TradingView's lookback), in
+  over a year (252 daily / 52 weekly bars) or in a quarter (63 / 13): its volume is above every earlier bar's in that
+  period. As in the indicator's default, only the latest of each is labelled, and a bar that is more than one gets the
+  highest (HVE over HVY over HVQ). They're worked out when the setups are fetched (`HV_HISTORY`, `HV_PERIODS` in
+  `market.py`), from 10 years of bars, since the page has only the last 260; a listing day is never labelled.
 - **Base and range on the chart:** a Base Breakout stock's base is shaded Forest green from its pivot (the base's high)
   down to its lowest low, from the pivot to the breakout (the first daily close above the pivot), with a dashed Vivid
   green line at the pivot labelled with the base's length and depth, e.g. `94 days · 17% deep`. A stock in Tight
@@ -173,7 +185,8 @@ last bar are live.
 
 **How it's fetched** (`take_setups` in `market.py`): one request per scan (`/api/daily_scans/<scan>/enriched`, five in
 all), then daily and weekly bars for each stock in any setup before the EMA filter, once per stock
-(`/api/eod/<symbol>?days=260[&timeframe=weekly]`, with Trendvue's EMAs; about 40 stocks, so ~80 requests ~1s apart).
+(`/api/eod/<symbol>?days=2520[&timeframe=weekly]` (520 weekly), with Trendvue's EMAs; about 40 stocks, so ~80 requests
+~1s apart). Ten years are fetched for the highest-volume labels (`_hv_labels`); only the last 260 bars are kept for the chart.
 The scans carry no date, so they're dated like the India snapshot: a stock's 1D move is matched to its daily bars.
 It runs with every India `snapshot`/`auto` (also `python3 market.py setups`, or on its own in the local server's loop),
 and is due during India's market hours, then until the scans of the latest stored session are in.

@@ -592,6 +592,35 @@ def _bars(symbol, timeframe="daily", n=CHART_BARS):
                                        for k in BAR_FIELDS[1:])] for r in rows][-n:]
 
 
+# Highest-volume labels, as in finallynitin's "Simple Volume with Pocket Pivots" (TradingView), after Rai's HV edge:
+# HVE = the highest volume ever (TradingView's 10-year lookback), HVY = the highest in over a year, HVQ = in a quarter.
+# Worked out here on 10 years of bars, since the page gets only CHART_BARS of them. Like the indicator's default, only
+# the latest of each is labelled; a bar that is all three is labelled HVE.
+HV_HISTORY = {"daily": 2520, "weekly": 520}                  # bars fetched for the labels: 10 years
+HV_PERIODS = {"daily": (252, 63), "weekly": (52, 13)}       # bars in a year and in a quarter
+
+
+def _hv_labels(bars, timeframe, shown=CHART_BARS):
+    """[[date, "HVE" | "HVY" | "HVQ"], ...]: the latest bar of each kind among the last `shown` bars, oldest first.
+    A bar is HVx when its volume is above every earlier bar's in that period; with less history (a recent listing) the
+    period is the bars there are. The first bar (the listing day, or the first fetched) is never labelled."""
+    year, quarter = HV_PERIODS[timeframe]
+    vols = [b[5] or 0 for b in bars]
+    rank, best = [], 0  # rank per bar: 3 HVE, 2 HVY, 1 HVQ, 0 none; best = the highest volume before the bar
+    for i, v in enumerate(vols):
+        r = 0
+        if i and v > 0:
+            r = 3 if v > best else 2 if v > max(vols[max(0, i - year):i]) else 1 if v > max(vols[max(0, i - quarter):i]) else 0
+        rank.append(r)
+        best = max(best, v)
+    start, latest = max(0, len(bars) - shown), {}
+    for want in (3, 2, 1):
+        i = next((i for i in range(len(bars) - 1, start - 1, -1) if rank[i] >= want), None)
+        if i is not None:
+            latest[i] = rank[i]
+    return [[bars[i][0], ("", "HVQ", "HVY", "HVE")[r]] for i, r in sorted(latest.items())]
+
+
 def _bar_session(bars, d1):
     """Date of the latest daily bar whose day move matches `d1` (a scan row's 1D %), or None.
     Scan rows carry live prices during market hours, but their 1D is the session the scan was run on."""
@@ -642,10 +671,11 @@ def take_setups(con, now=None):
         if sym not in in_any or sym in seen:
             continue
         seen.add(sym)
-        charts[sym] = {"daily": _bars(sym)}
-        time.sleep(REQUEST_GAP)
-        charts[sym]["weekly"] = _bars(sym, "weekly")
-        time.sleep(REQUEST_GAP)
+        charts[sym] = {"hv": {}}
+        for tf in ("daily", "weekly"):  # 10 years for the highest-volume labels; the chart keeps CHART_BARS
+            long = _bars(sym, tf, HV_HISTORY[tf])
+            charts[sym][tf], charts[sym]["hv"][tf] = long[-CHART_BARS:], _hv_labels(long, tf)
+            time.sleep(REQUEST_GAP)
         k = known.get(sym, {})
         stocks.append({"symbol": sym, "company": r.get("company_name"), "exchange": k.get("exchange") or "NSE",
                        "sector": k.get("sector"), "industry": k.get("industry"),
