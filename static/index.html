@@ -17,8 +17,8 @@
   --price-bar: #111113;
   --ema20: #2a78d6; --ema50: #eb6834; --ema200: #1baf7a;
   --base: #00a843;  /* pivot line (Base Breakout) and consolidation range shading */
-  /* volume bars, as in finallynitin's Simple Volume with Pocket Pivots: pocket pivot, up / down on above-average volume, dry, the rest */
-  --vol-ppv: #2457d6; --vol-up: #1a9a4b; --vol-down: #d63b3b; --vol-dry: #f08c00; --vol-rest: #a3a29b;
+  /* volume bars, after finallynitin's Simple Volume with Pocket Pivots: HVE/HVY/HVQ, up / down on above-average volume, dry, the rest */
+  --vol-hv: #2457d6; --vol-up: #1a9a4b; --vol-down: #d63b3b; --vol-dry: #f08c00; --vol-rest: #a3a29b;
   --base-fill: #006300;  /* Base Breakout: base shading */
   --strong-bg: #1f7a3a;  /* white text 5.6:1 */
 }
@@ -33,7 +33,7 @@
     --price-bar: #f0efec;  /* black bars would vanish on the dark surface */
     --ema20: #3987e5; --ema50: #d95926; --ema200: #199e70;
     --base: #2ee66b; --base-fill: #0ca30c;
-    --vol-ppv: #4d8bff; --vol-up: #2fbf65; --vol-down: #f05454; --vol-dry: #ff9f1a; --vol-rest: #5a5954;
+    --vol-hv: #4d8bff; --vol-up: #2fbf65; --vol-down: #f05454; --vol-dry: #ff9f1a; --vol-rest: #5a5954;
     --strong-bg: #118a11;
   }
 }
@@ -1165,35 +1165,38 @@ function rangeOf(st) {
   const top = Math.max(...seg.map(b => b[2])), bottom = Math.min(...seg.map(b => b[3]));
   return { from: seg[0][0], to: seg[seg.length - 1][0], top, bottom, days: n, pct: (top / bottom - 1) * 100 };
 }
-// Volume bars as in finallynitin's "Simple Volume with Pocket Pivots" (TradingView), from the stock's whole stored history
-// so the first bars shown have their lookback: ppv (blue) = a pocket pivot, an up bar whose volume beats every down bar's
-// in the previous 10; up (green) / down (red) = volume above its 50-bar average; dry (orange) = a fifth of that average
-// or less, or the quarter's lowest volume; rest (grey) = everything else. Up / down: close vs the previous close.
+// Volume bars after finallynitin's "Simple Volume with Pocket Pivots" (TradingView), from the stock's whole stored history
+// so the first bars shown have their lookback: up (green) / down (red) = volume above its 50-bar average; dry (orange) =
+// a fifth of that average or less, or the quarter's lowest volume; rest (grey) = everything else. Up / down: close vs the
+// previous close. Blue is kept for the HVE / HVY / HVQ bars (drawChart). A pocket pivot (an up bar whose volume beats
+// every down bar's in the previous 10) keeps its colour here and is named when hovered.
 const VOL_AVG = 50, PPV_LOOKBACK = 10, DRY_FRACTION = 1 / 5;
 const HV_TIP = { HVE: "Highest volume ever (10 years)", HVY: "Highest volume in over a year", HVQ: "Highest volume in a quarter" };
-const VOL_KIND = { ppv: "Pocket pivot", up: "Above-avg up", down: "Above-avg down", dry: "Dry volume" };
+const VOL_KIND = { up: "Above-avg up", down: "Above-avg down", dry: "Dry volume" };
 function volAvg(rows, F) {  // the 50-bar simple average of volume, with the bar; from 20 bars on while there are fewer than 50
   const vi = F.indexOf("volume"), out = []; let sum = 0;
   rows.forEach((r, j) => { sum += r[vi] || 0; if (j >= VOL_AVG) sum -= rows[j - VOL_AVG][vi] || 0;
     const len = Math.min(j + 1, VOL_AVG); out.push(len >= 20 ? sum / len : null); });
   return out;
 }
-function volKinds(rows, F, freq) {
+function volKinds(rows, F, freq) {  // per bar: { kind: "up" | "down" | "dry" | "rest", ppv: a pocket pivot }
   const vi = F.indexOf("volume"), ci = F.indexOf("close"), avg = volAvg(rows, F), quarter = freq === "weekly" ? 13 : 63;
-  return rows.map((r, j) => {
+  return rows.map((r, j) => ({ kind: kindOf(r, j), ppv: ppvAt(r, j) }));
+  function ppvAt(r, j) {
+    if (!(j >= PPV_LOOKBACK && r[vi] > 0 && r[ci] > rows[j - 1][ci])) return false;
+    let maxDown = 0;
+    for (let k = j - PPV_LOOKBACK; k < j; k++) if (k > 0 && rows[k][ci] < rows[k - 1][ci]) maxDown = Math.max(maxDown, rows[k][vi] || 0);
+    return r[vi] > maxDown;
+  }
+  function kindOf(r, j) {
     const v = r[vi], prev = j > 0 ? rows[j - 1][ci] : null;
     if (!(v > 0) || prev == null) return "rest";
     const up = r[ci] > prev, down = r[ci] < prev;
-    if (up && j >= PPV_LOOKBACK) {
-      let maxDown = 0;
-      for (let k = j - PPV_LOOKBACK; k < j; k++) if (k > 0 && rows[k][ci] < rows[k - 1][ci]) maxDown = Math.max(maxDown, rows[k][vi] || 0);
-      if (v > maxDown) return "ppv";
-    }
     if (avg[j] && v > avg[j]) return up ? "up" : down ? "down" : "rest";
     if (avg[j] && v <= avg[j] * DRY_FRACTION) return "dry";
     if (j >= quarter - 1 && rows.slice(j - quarter + 1, j).every(q => !(q[vi] > 0) || q[vi] > v)) return "dry";
     return "rest";
-  });
+  }
 }
 function drawChart() {
   const el = $("chart"); if (!el) return;
@@ -1231,6 +1234,7 @@ function drawChart() {
   const vmax = Math.max(1, ...bars.map(b => b.volume || 0));
   const vkind = volKinds(all, F, setups.freq).slice(-n), vavg = volAvg(all, F).slice(-n);
   const hv = new Map(((setups.data.charts || {})[st.symbol]?.hv || {})[setups.freq] || []);
+  const vcol = j => hv.has(bars[j].date) ? "hv" : vkind[j].kind;  // a bar's colour: blue only for HVE / HVY / HVQ
   const vy = v => M.t + ph + gap + volH * (1 - (v || 0) / vmax);
   const f1 = v => v.toFixed(1);
 
@@ -1277,8 +1281,8 @@ function drawChart() {
   // volume, then OHLC bars (high-low line, open tick left, close tick right), then EMAs on top
   if (hasVol) {
     const paths = {};
-    bars.forEach((b, j) => { if (b.volume) (paths[vkind[j]] = paths[vkind[j]] || []).push(`M${f1(x(j) - bw / 2)} ${f1(vy(b.volume))}h${f1(bw)}V${f1(vy(0))}h${f1(-bw)}Z`); });
-    for (const k of ["rest", "dry", "down", "up", "ppv"]) if (paths[k]) svg += `<path d="${paths[k].join("")}" fill="var(--vol-${k})"/>`;
+    bars.forEach((b, j) => { if (b.volume) (paths[vcol(j)] = paths[vcol(j)] || []).push(`M${f1(x(j) - bw / 2)} ${f1(vy(b.volume))}h${f1(bw)}V${f1(vy(0))}h${f1(-bw)}Z`); });
+    for (const k of ["rest", "dry", "down", "up", "hv"]) if (paths[k]) svg += `<path d="${paths[k].join("")}" fill="var(--vol-${k})"/>`;
     // the latest highest-volume bars (HVE / HVY / HVQ, worked out by market.py on 10 years of bars), labelled above the bar
     bars.forEach((b, j) => { if (hv.has(b.date) && b.volume)
       svg += `<text class="hv" x="${f1(x(j))}" y="${f1(Math.max(M.t + ph + 8, vy(b.volume) - 3))}" text-anchor="middle">${hv.get(b.date)}</text>`; });
@@ -1313,8 +1317,9 @@ function drawChart() {
       `<span><span class="k">O</span> ${fmtP(b.open)} <span class="k">H</span> ${fmtP(b.high)} <span class="k">L</span> ${fmtP(b.low)} <span class="k">C</span> ${fmtP(b.close)}` +
       (chg == null ? "" : ` <span class="delta ${cls(r1(chg))}">${fmtPct(chg)}</span>`) + `</span>` +
       (hasVol ? `<span><span class="k">Vol</span> ${fmtV(b.volume)}${vavg[j] ? ` <span class="k">${(b.volume / vavg[j]).toFixed(1)}× avg</span>` : ""}` +
-        (VOL_KIND[vkind[j]] ? ` <span class="sw vol" style="background:var(--vol-${vkind[j]})"></span>${VOL_KIND[vkind[j]]}` : "") +
-        (hv.has(b.date) ? ` · <b title="${esc(HV_TIP[hv.get(b.date)])}">${hv.get(b.date)}</b>` : "") + `</span>` : "") : "") +
+        ((what => what && b.volume ? ` <span class="sw vol" style="background:var(--vol-${vcol(j)})"></span>${what}` : "")(
+          [hv.has(b.date) ? `<b title="${esc(HV_TIP[hv.get(b.date)])}">${hv.get(b.date)}</b>` : "",
+           VOL_KIND[vkind[j].kind] || "", vkind[j].ppv ? "Pocket pivot" : ""].filter(Boolean).join(" · "))) + `</span>` : "") : "") +
       EMAS.map(([k, l]) => `<span><span class="sw" style="background:var(--${k})"></span>${l} ${b[k] > 0 ? fmtP0(b[k]) : "—"}</span>`).join("") +
       (!hover && base ? `<span title="${esc(`Base from ${fmtDate(base.from)} to the breakout on ${fmtDate(base.to)}: pivot (dashed) ₹${fmtP(base.pivot)}, low ₹${fmtP(base.low)}`)}">` +
         `<span class="sw base"></span>Base ${st.base_days ?? ""}${st.base_days != null ? "d" : ""} · pivot ${fmtP0(base.pivot)} · ${base.depth.toFixed(0)}% deep</span>` : "");

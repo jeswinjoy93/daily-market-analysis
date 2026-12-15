@@ -151,14 +151,16 @@ scrolling) stacks above the chart and the page scrolls. The top bar says which s
 - **Right:** the selected stock's chart: black OHLC bars (open tick left, close tick right) on a log scale with
   EMA 20/50/200 and volume, **Daily** (1M/3M/6M/1Y) or **Weekly** (6M/1Y/3Y/5Y), remembered between visits. The legend
   above it shows the EMAs' values, and a bar's values while you hover. Plus ↓ PNG and a TradingView link.
-- **Volume** is coloured as in finallynitin's *Simple Volume with Pocket Pivots* TradingView indicator, so only the bars
-  that matter stand out: **blue** a pocket pivot (an up bar whose volume beats every down bar's volume in the previous 10
-  bars), **green** / **red** an up / down bar on volume above its 50-bar average, **orange** dry volume (a fifth of that
-  average or less, or the lowest volume in a quarter: 63 daily or 13 weekly bars), **grey** everything else. Up and down
-  are the close against the previous close; the average isn't drawn. It's worked out on the stock's whole stored history,
-  so the first bars shown have their lookback (the average starts once there are 20 bars). Hover a bar for its volume,
-  its multiple of the average and its type. Settings: `VOL_AVG`, `PPV_LOOKBACK` and `DRY_FRACTION` in `static/index.html`.
-- **HVE / HVY / HVQ** label a volume bar that is the highest ever (in the 10 years fetched, as TradingView's lookback), in
+- **Volume** is coloured after finallynitin's *Simple Volume with Pocket Pivots* TradingView indicator, so only the bars
+  that matter stand out: **blue** only for the HVE / HVY / HVQ bars (below), **green** / **red** an up / down bar on
+  volume above its 50-bar average, **orange** dry volume (a fifth of that average or less, or the lowest volume in a
+  quarter: 63 daily or 13 weekly bars), **grey** everything else. Up and down are the close against the previous close;
+  the average isn't drawn. A pocket pivot (an up bar whose volume beats every down bar's volume in the previous 10 bars;
+  blue in the indicator) keeps its colour here and is named when you hover it. It's worked out on the stock's whole
+  stored history, so the first bars shown have their lookback (the average starts once there are 20 bars). Hover a bar
+  for its volume, its multiple of the average and what it is. Settings: `VOL_AVG`, `PPV_LOOKBACK` and `DRY_FRACTION` in
+  `static/index.html`.
+- **HVE / HVY / HVQ** label (and colour blue) a volume bar that is the highest ever (in the 10 years fetched, as TradingView's lookback), in
   over a year (252 daily / 52 weekly bars) or in a quarter (63 / 13): its volume is above every earlier bar's in that
   period. As in the indicator's default, only the latest of each is labelled, and a bar that is more than one gets the
   highest (HVE over HVY over HVQ). They're worked out when the setups are fetched (`HV_HISTORY`, `HV_PERIODS` in
