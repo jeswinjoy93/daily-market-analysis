@@ -215,6 +215,16 @@ h2 .dot { width: 10px; height: 10px; border-radius: 3px; }
 .tq .ttype.ok { color: var(--up-text); background: transparent; border: 1px solid var(--up-text); }
 .ttable td.up { color: var(--up-text); } .ttable td.down { color: var(--down-text); }
 .tfoot { margin-top: 16px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+/* Setups page, wider than 720px: the page doesn't scroll. The card fills the rest of the window, and its stock list and
+   notes scroll inside it (the chart is sized to fit; drawChart). Narrower, the list stacks above the chart and the page scrolls. */
+@media (min-width: 721px) {
+  body.setups-page .wrap { height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding-bottom: 16px; }
+  body.setups-page .wrap > * { flex-shrink: 0; }
+  body.setups-page #viewSetups { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  body.setups-page .setups { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  body.setups-page .schart { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+  body.setups-page .snotes { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: 6px; }
+}
 @media (max-width: 720px) {
   .setups { grid-template-columns: minmax(0, 1fr); }
   .schart { padding: 12px 12px 8px; }
@@ -305,6 +315,7 @@ try { const p = localStorage.getItem("page"); if (p === "breadth" || p === "setu
 if (location.hash === "#setups") state.page = "setups";
 function renderView() {
   const setupsPage = state.page === "setups";
+  document.body.classList.toggle("setups-page", setupsPage);  // fixed-height layout (CSS)
   document.querySelectorAll("#pageSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.page === state.page));
   document.querySelectorAll("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === state.view));
   $("viewStrong").hidden = setupsPage || state.view !== "strong";
@@ -942,7 +953,12 @@ function drawChart() {
   if (!bars.length) { el.innerHTML = `<div class="chempty">No chart data for ${esc(st.symbol)}.</div>`; $("clegend").innerHTML = ""; return; }
 
   const W = Math.max(280, el.clientWidth);
-  const H = W < 520 ? 300 : Math.round(Math.max(380, Math.min(W * 0.75, innerHeight - (el.getBoundingClientRect().top + scrollY) - 40)));
+  // Height: with the Setups card pinned to the window (CSS, wider than 720px), the room left in the card; otherwise the
+  // window's height below the chart, at least 380px (300px on narrow charts)
+  const fixed = document.body.classList.contains("setups-page") && matchMedia("(min-width: 721px)").matches;
+  const H = Math.round(fixed
+    ? Math.max(220, Math.min(W < 520 ? 300 : W * 0.75, $("setupChart").getBoundingClientRect().bottom - el.getBoundingClientRect().top - 12))
+    : W < 520 ? 300 : Math.max(380, Math.min(W * 0.75, innerHeight - (el.getBoundingClientRect().top + scrollY) - 40)));
   const M = { t: 8, r: 62, b: 22, l: 4 }, iw = W - M.l - M.r, ih = H - M.t - M.b;
   const hasVol = bars.some(b => b.volume > 0), gap = 10;
   const volH = hasVol ? Math.round(ih * 0.2) : 0, ph = ih - (hasVol ? volH + gap : 0);

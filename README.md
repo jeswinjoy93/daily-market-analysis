@@ -120,7 +120,9 @@ daily scans that also pass that scan's filters, **each listed once**:
 - **Above EMA 50:** its last close is above its 50-day EMA, taken from the same daily bars as the chart (so it's live
   during market hours, like the chart's EMA line). Trendvue's own `above_ema_50` flag is used only if a stock has no bars.
 
-Laid out like Trendvue's watchlist, using the full window width (the chart also fills the window's height):
+Laid out like Trendvue's watchlist, filling the window: on screens wider than 720px the page itself doesn't scroll. The stock
+list and the notes scroll inside the card, and the chart is sized to the room left. Narrower, the list stacks above the
+chart and the page scrolls.
 
 - **Left:** the stocks, newest in the setups first, each with its company name and its **age** in the setups (stocks of
   the same age in Tight Consolidation's order, tightest first, then the other breakouts, longest base first). The header shows how many there are. Age is the number
