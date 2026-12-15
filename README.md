@@ -147,7 +147,7 @@ scrolling) stacks above the chart and the page scrolls. The top bar says which s
   `SETUP_ABOVE_EMA`, `BREAKOUT_SCAN` or `BREAKOUT_MIN_BASE` starts every stock again at New.
 - **Header (compact, to leave the chart room):** the symbol (linking to its Trendvue page), its chip, company, price,
   1D move, market cap and distance below the 52W high; on the right the **Chart | Notes** switch and **‹ i / N ›**. A second
-  line holds the sector › industry, a tag per scan, the tight range (days and depth) and the RS rating.
+  line holds the sector › industry and a tag per scan (the tight range is shaded on the chart).
 - **Right:** the selected stock's chart: black OHLC bars (open tick left, close tick right) on a log scale with
   EMA 20/50/200 and volume, **Daily** (1M/3M/6M/1Y) or **Weekly** (6M/1Y/3Y/5Y), remembered between visits. The legend
   above it shows the EMAs' values, and a bar's values while you hover. Plus ↓ PNG and a TradingView link.
@@ -156,7 +156,7 @@ scrolling) stacks above the chart and the page scrolls. The top bar says which s
   green line at the pivot labelled with the base's length and depth, e.g. `94 days · 17% deep`. A stock in Tight
   Consolidation gets its range shaded light Vivid green in a dashed Vivid green box with barely rounded corners: its last `consolidation_days` daily bars up to the scan's
   session, from their highest high to their lowest low. Trendvue gives only the days, so the range comes from the bars.
-  Both are in the legend too.
+  The base is in the legend above the chart too; the range only on the chart (and in the PNG's legend).
 - **↓ PNG** downloads the chart as shown (timeframe, range, light or dark theme) as a 3× PNG for sharing, with a header
   (symbol, company, price and 1D move, market cap, sector › industry, scans, timeframe) and the legend.
 - **Scans:** after the sector and industry, a tag for each scan the stock is in; Top Movers adds the periods it leads,

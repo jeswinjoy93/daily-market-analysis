@@ -215,8 +215,6 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 .clegend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 18px; flex: 1 1 300px; }
 .clegend .k { color: var(--muted); }
 .clegend .sw { display: inline-block; width: 14px; height: 2px; border-radius: 1px; vertical-align: 3px; margin-right: 5px; opacity: .7; }
-.clegend .sw.range { width: 13px; height: 9px; vertical-align: -1px; border-radius: 1.5px; opacity: 1;
-  background: color-mix(in srgb, var(--base) 18%, transparent); border: 1px dashed var(--base); }
 .clegend .sw.base { width: 15px; background: repeating-linear-gradient(90deg, var(--base) 0 4px, transparent 4px 7px); opacity: 1; }
 .chart { position: relative; width: 100%; touch-action: pan-y; }
 .chart svg { display: block; width: 100%; user-select: none; }
@@ -952,14 +950,12 @@ function renderSetupChart() {
   const el = $("setupChart"), list = allList(), i = selIndex(), st = list[i];
   if (!st) { el.innerHTML = `<div class="chempty">Nothing to chart.</div>`; setups.chart = null; return; }
   const t = setups.data?.triage, rec = t?.stocks?.[st.symbol], hasNotes = !!t, notes = hasNotes && setups.panel === "notes";
-  const tvSym = `${st.exchange || "NSE"}:${st.symbol.replace(/[^A-Za-z0-9]/g, "_")}`, range = rangeOf(st);
+  const tvSym = `${st.exchange || "NSE"}:${st.symbol.replace(/[^A-Za-z0-9]/g, "_")}`;
   const fh = st.from_high;
   const meta = [st.mcap != null ? `₹${Math.round(st.mcap).toLocaleString("en-IN")} cr` : "",
     fh == null ? "" : fh >= -0.05 ? "at its 52W high" : `${(-fh).toFixed(1)}% below 52W high`].filter(Boolean).join(" · ");
   const tags = [st.industry ? `${sectorTag(st.sector)}<span class="sep">›</span><span class="ind">${esc(st.industry)}</span><span class="gap"></span>` : "",
     ...scansOf(st.symbol).map(scanTag(st)),
-    range ? `<span title="${esc(`Tight Consolidation for ${range.days} sessions, ${fmtDate(range.from)} to ${fmtDate(range.to)}: high ₹${fmtP(range.top)}, low ₹${fmtP(range.bottom)}`)}">Tight range ${range.days}d · ${range.pct.toFixed(1)}%</span>` : "",
-    st.rs_rating != null ? `<span title="Trendvue's relative strength rating">RS ${Math.round(st.rs_rating)}</span>` : "",
     notes && rec?.screener_url && safeUrl(rec.screener_url) ? `<a class="ext" href="${esc(rec.screener_url)}" target="_blank" rel="noopener">Screener ↗</a>` : ""].join("");
   el.innerHTML = `<div class="chd">
       <div class="id"><a class="csym" href="https://trendvue.in/stocks/${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener" title="Open on Trendvue">${esc(st.symbol)}</a>${nseChip(st, setups.data.circuits_as_of)}
@@ -1277,9 +1273,7 @@ function drawChart() {
       (hasVol ? `<span><span class="k">Vol</span> ${fmtV(b.volume)}</span>` : "") : "") +
       EMAS.map(([k, l]) => `<span><span class="sw" style="background:var(--${k})"></span>${l} ${b[k] > 0 ? fmtP0(b[k]) : "—"}</span>`).join("") +
       (!hover && base ? `<span title="${esc(`Base from ${fmtDate(base.from)} to the breakout on ${fmtDate(base.to)}: pivot (dashed) ₹${fmtP(base.pivot)}, low ₹${fmtP(base.low)}`)}">` +
-        `<span class="sw base"></span>Base ${st.base_days ?? ""}${st.base_days != null ? "d" : ""} · pivot ${fmtP0(base.pivot)} · ${base.depth.toFixed(0)}% deep</span>` : "") +
-      (!hover && range ? `<span title="${esc(`Tight Consolidation for ${range.days} sessions, ${fmtDate(range.from)} to ${fmtDate(range.to)}: high ₹${fmtP(range.top)}, low ₹${fmtP(range.bottom)}`)}">` +
-        `<span class="sw range"></span>Range ${fmtP0(range.bottom)}–${fmtP0(range.top)}</span>` : "");
+        `<span class="sw base"></span>Base ${st.base_days ?? ""}${st.base_days != null ? "d" : ""} · pivot ${fmtP0(base.pivot)} · ${base.depth.toFixed(0)}% deep</span>` : "");
   };
   legend(n - 1, false);
   const svgEl = el.querySelector("svg"), hit = $("xhit"), xh = $("xhair");
