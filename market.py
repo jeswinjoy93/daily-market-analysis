@@ -424,6 +424,42 @@ def _values(con, snap_date, kind, metric, min_mcap_cr=MIN_MCAP_CR):
     return {r["name"]: dict(r) for r in rows if r["name"]}
 
 
+def _overall(con, snap_date, metric, min_mcap_cr=MIN_MCAP_CR):
+    """The whole universe at once: stocks within X% of their 52W high, of all stocks with market cap >= min_mcap_cr
+    (each stock once). value = near / total in %."""
+    r = con.execute(
+        "SELECT COUNT(*) AS total, COALESCE(SUM(pct >= ?), 0) AS near FROM ("
+        "  SELECT DISTINCT v.symbol, v.pct_from_52w_high AS pct FROM stock_values v JOIN snapshots s ON s.id = v.snapshot_id"
+        "  WHERE s.snap_date = ? AND v.market_cap_cr >= ? AND v.pct_from_52w_high IS NOT NULL)",
+        (-_within(metric), snap_date, min_mcap_cr),
+    ).fetchone()
+    total, near = r["total"], r["near"]
+    return {"near": near, "total": total, "value": round(100.0 * near / total, 1) if total else None}
+
+
+HISTORY_SESSIONS = 6  # sessions in each group's history (the page's sparklines and rotation map), the shown one included
+
+
+def _history(con, snap_date, metric, min_mcap_cr, cache=None):
+    """Each sector's and industry's % over the last HISTORY_SESSIONS sessions up to snap_date (oldest first; None
+    where a group has no stocks that session), and the whole universe's %. cache: a dict reused across calls (export)."""
+    cache = {} if cache is None else cache
+    dates = [d for d in list_dates(con) if d <= snap_date][:HISTORY_SESSIONS][::-1]
+    out = {"dates": dates, "sector": {}, "industry": {}, "overall": []}
+    for i, d in enumerate(dates):
+        for kind in ("sector", "industry"):
+            key = (d, kind, metric, min_mcap_cr)
+            if key not in cache:
+                cache[key] = {name: r["value"] for name, r in _values(con, d, kind, metric, min_mcap_cr).items()}
+            for name, v in cache[key].items():
+                out[kind].setdefault(name, [None] * len(dates))[i] = v
+        key = (d, "overall", metric, min_mcap_cr)
+        if key not in cache:
+            cache[key] = _overall(con, d, metric, min_mcap_cr)["value"]
+        out["overall"].append(cache[key])
+    return out
+
+
 def _diff(cur, prev):
     out = []
     for name, c in cur.items():
@@ -435,7 +471,7 @@ def _diff(cur, prev):
     return out
 
 
-def compare(con, snap_date=None, metric=DEFAULT_METRIC, top_n=5, market="in"):
+def compare(con, snap_date=None, metric=DEFAULT_METRIC, top_n=5, market="in", cache=None):
     cfg = MARKETS[market]
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {METRICS}")
@@ -455,6 +491,8 @@ def compare(con, snap_date=None, metric=DEFAULT_METRIC, top_n=5, market="in"):
         return [s for s in rows if s["change"] is not None and (s["stock_count"] or 0) >= MIN_GROUP_STOCKS]
 
     changed, ind_changed = rankable(sectors), rankable(industries)
+    overall = _overall(con, snap_date, metric, cfg["min_mcap"])
+    overall["prev"] = _overall(con, prev_date, metric, cfg["min_mcap"])["value"] if prev_date else None
     snap = con.execute("SELECT fetched_at, provisional FROM snapshots WHERE snap_date = ?", (snap_date,)).fetchone()
     return {
         "date": snap_date,
@@ -469,6 +507,8 @@ def compare(con, snap_date=None, metric=DEFAULT_METRIC, top_n=5, market="in"):
         "weakness": sorted([s for s in changed if s["change"] < 0], key=lambda s: s["change"])[:top_n],
         "sectors": sectors,
         "industries": industries,
+        "overall": overall,  # the whole universe: {near, total, value, prev}
+        "history": _history(con, snap_date, metric, cfg["min_mcap"], cache),  # sparklines and the rotation map
         # Stock lists follow the selected threshold, so each list's length = the count behind its %.
         "top_stocks": top_stocks(con, snap_date, _within(metric), min_mcap_cr=cfg["min_mcap"]),
         "min_group_stocks": MIN_GROUP_STOCKS,
@@ -857,15 +897,16 @@ def export_site(out_dir, markets):
     out, data_root = Path(out_dir), Path(out_dir) / "data"
     if data_root.exists():
         shutil.rmtree(data_root)
-    per_metric = ("strength", "industry_strength", "sectors", "industries")
+    per_metric = ("strength", "industry_strength", "sectors", "industries", "overall", "history")
     counts = {}
     for market in markets:
         data_dir = data_root / market
         data_dir.mkdir(parents=True)
         con = connect(market)
         dates = list_dates(con)
+        cache = {}  # each session's group values, shared by the histories of the sessions after it
         for d in dates:
-            by_metric = {m: compare(con, d, m, market=market) for m in METRICS}
+            by_metric = {m: compare(con, d, m, market=market, cache=cache) for m in METRICS}
             first = by_metric[METRICS[0]]
             doc = {k: v for k, v in first.items() if k not in per_metric + ("weakness", "metric", "dates", "live_dates")}
             doc["by_metric"] = {m: {k: r[k] for k in per_metric} for m, r in by_metric.items()}

@@ -60,45 +60,57 @@ for free, as a static site on GitHub Pages:
 
 ## The dashboard
 
-Everything follows the **5% / 10% / 15% / 20%** selector ("% of stocks within X% of their 52W high"): the percentages,
-the stock lists, the counts and the TradingView export. Each row shows its count next to the name, e.g. **Textiles (14/42)**:
-14 of its 42 stocks are within X% of their high, so 14/42 = the row's %.
-The page shows the latest session, compared against the session before it. A live session is marked **LIVE hh:mm**
-(the time of its last fetch). Older sessions stay in the database (`python3 market.py compare`, or `/api/compare?date=YYYY-MM-DD`).
+The top bar holds the **Breadth / Setups** tabs (Setups shows how many setups there are), the **India / US** switch, a
+**LIVE hh:mm** pill for a live session (the time of its last fetch) and the **Export to TradingView** menu. All choices
+are remembered between visits. On phones (520px and narrower) Breadth, Setups and Export move to a bar at the bottom.
 
-An **India / US** switch picks the market, and a **Strong / All** switch picks the view (both remembered between visits): **Strong** shows the four top-5 cards,
-**All** shows the two full tables. The TradingView export follows the view (below).
+Everything on the Breadth page follows the **Within 5% / 10% / 15% / 20%** selector ("% of stocks within X% of their
+52W high"): the percentages, the stock lists, the counts and the TradingView export.
+The page shows the latest session, compared against the session before it. Older sessions stay in the database
+(`python3 market.py compare`, or `/api/compare?date=YYYY-MM-DD`). Messages (copied, downloaded, errors) show as a toast
+at the bottom.
 
-| View | Card / table | Ranks sectors/industries by |
-|---|---|---|
-| Strong | **Top 5 strong sectors today** | Largest gain since the previous session (percentage points; 12.1% → 16.9% = +4.8 pts) |
-| Strong | **Top 5 strong industries today** | Same, for industries |
-| Strong | **Top 5 strong sectors** | Highest % right now |
-| Strong | **Top 5 strong industries** | Same, for industries |
-| All | **All sectors** table | Every sector. Sorted by **Current %** (highest first); click the **Current %** or **Delta** header to sort (again to reverse). Click a sector for its stocks. |
-| All | **All industries** table | Every industry, sortable the same way. Click an industry for its stocks. |
+- **Summary tiles:** the whole market's breadth (every stock in the universe, with its change in pts and a 6-session
+  sparkline), how many sectors and industries are rising, falling or flat since the previous session, and (India) the
+  number of setups and how many are new, linking to the Setups page.
+- **Sectors** and **Industries** tables, side by side (stacked on narrow windows; on phones a Sectors / Industries switch
+  shows one). Each has three tabs:
 
-Click any row in the cards or the tables to see **its stocks**: every stock within the selected X% of its 52W high (closest first),
-with its company name and its 1-day, 1-week and 1-month moves (live during market hours).
+  | Tab | Shows |
+  |---|---|
+  | **Strongest now** | The top 10 by % right now |
+  | **Gaining today** | The top 10 by gain since the previous session (percentage points; 12.1% → 16.9% = +4.8 pts), gainers only |
+  | **All** | Every sector or industry, sorted by **Breadth** (highest first); click the **Breadth** or **Change** header to sort (again to reverse) |
+
+  Each row shows the name with its count, e.g. **Textiles** · *14 of 42 stocks* (industries also name their sector), a bar
+  with a tick at the previous session's %, the %, the change, and a sparkline of the last 6 sessions. Bars share one
+  scale per table (0 to the next 10% above the largest value), noted under the table.
+  Click a row to see **its stocks**: every stock within the selected X% of its 52W high (closest first, **At high** when at
+  it), with its company name and its 1-day, 1-week and 1-month moves (live during market hours).
+- **Rotation map:** each sector (or industry, by its switch) with 10+ stocks plotted by its breadth now (→) against its
+  change over the last 5 sessions (↑). The dashed line is the whole market's breadth, so the corners read as Leading
+  (strong, rising), Weakening, Lagging and Improving. Hover a dot for its numbers.
+
+The summary tiles, sparklines and map come from two extra fields in the compare data: `overall` (near / total / %, and the
+previous session's %) and `history` (the last 6 sessions' % per sector and industry, and overall).
 
 India's NSE stocks carry a chip after the symbol (see [Circuit limits and F&O](#circuit-limits-and-fo)): **20% circuit**
 (or 10%, 5%, 2%), or **F&O** for stocks with futures and options, which have no fixed circuit. Hover a chip for the details.
 The Setups page shows the same chips in its list, in the chart header and on the PNG. BSE-only stocks get no chip.
 
-Long names are shortened with "…" so the count always fits on the same line (hover for the full name). On phones the delta drops
-its "pts" unit to leave more room.
+Long names are shortened with "…" (hover for the full name). On phones the sparklines are hidden to leave more room.
 
 ### Rules
 
 | Rule | Value | Setting in `market.py` |
 |---|---|---|
 | **Universe:** only stocks with market cap of at least | India ₹1,000 cr · US $1B | `MARKETS[...]["min_mcap"]` |
-| A sector/industry is ranked in the cards only with at least | 3 stocks in the universe | `MIN_GROUP_STOCKS` |
+| A sector/industry is ranked (Strongest now, Gaining today) only with at least | 3 stocks in the universe | `MIN_GROUP_STOCKS` |
 
 - The universe rule applies everywhere: to the sector/industry percentages, the (near/total) counts and the stock lists.
   Because of it, the dashboard calculates the percentages itself from stock-level data instead of using Trendvue's own numbers.
   The same calculation without the filter matches Trendvue's numbers exactly.
-- The All tables still list groups that are too small to rank.
+- The All tabs still list groups that are too small to rank.
 - Restart the server after changing a setting. Stored data never needs re-fetching, because the rules are applied when the dashboard reads the data.
 
 ## Setups page
@@ -121,20 +133,24 @@ daily scans that also pass that scan's filters, **each listed once**:
   during market hours, like the chart's EMA line). Trendvue's own `above_ema_50` flag is used only if a stock has no bars.
 
 Laid out like Trendvue's watchlist, filling the window: on screens wider than 720px the page itself doesn't scroll. The stock
-list and the notes scroll inside the card, and the chart is sized to the room left. Narrower, the list stacks above the
-chart and the page scrolls.
+list and the notes scroll inside the card, and the chart is sized to the room left. Narrower, the list (about 4 stocks high,
+scrolling) stacks above the chart and the page scrolls. The top bar says which session's scans these are.
 
-- **Left:** the stocks, newest in the setups first, each with its company name and its **age** in the setups (stocks of
-  the same age in Tight Consolidation's order, tightest first, then the other breakouts, longest base first). The header shows how many there are. Age is the number
+- **Left:** a search box (symbol, company, sector or industry), a chip per scan with its count (**All** first), and the
+  stocks in one scrolling list, newest in the setups first (stocks of the same age in Tight Consolidation's order,
+  tightest first, then the other breakouts, longest base first). Each row shows the symbol and its chip, the scans it's
+  in and its sector, its 1D move and its **age** in the setups. Age is the number
   of sessions since the stock entered the list, counting the entry session and the latest one: **New** on the session
   it entered, then `2d`, `3d`, … Hover for the date it entered.
   A stock that drops out and comes back starts again at New. Age is worked out from the stored sessions (see below), so it
   counts from the first session stored with the current scans and filters: changing `SETUP_SCANS`, `SETUP_FILTER`,
   `SETUP_ABOVE_EMA`, `BREAKOUT_SCAN` or `BREAKOUT_MIN_BASE` starts every stock again at New.
+- **Header (compact, to leave the chart room):** the symbol (linking to its Trendvue page), its chip, company, price,
+  1D move, market cap and distance below the 52W high; on the right the **Chart | Notes** switch and **‹ i / N ›**. A second
+  line holds the sector › industry, a tag per scan, the tight range (days and depth) and the RS rating.
 - **Right:** the selected stock's chart: black OHLC bars (open tick left, close tick right) on a log scale with
-  EMA 20/50/200 and volume, **Daily** (1M/3M/6M/1Y) or **Weekly** (6M/1Y/3Y/5Y), remembered between visits. Hover for a
-  bar's values. Above it: price, 1D move and market cap. The symbol links to its Trendvue page, plus a
-  TradingView link.
+  EMA 20/50/200 and volume, **Daily** (1M/3M/6M/1Y) or **Weekly** (6M/1Y/3Y/5Y), remembered between visits. The legend
+  above it shows the EMAs' values, and a bar's values while you hover. Plus ↓ PNG and a TradingView link.
 - **Base and range on the chart:** a Base Breakout stock's base is shaded Forest green from its pivot (the base's high)
   down to its lowest low, from the pivot to the breakout (the first daily close above the pivot), with a dashed Vivid
   green line at the pivot labelled with the base's length and depth, e.g. `94 days · 17% deep`. A stock in Tight
@@ -145,11 +161,11 @@ chart and the page scrolls.
   (symbol, company, price and 1D move, market cap, sector › industry, scans, timeframe) and the legend.
 - **Scans:** after the sector and industry, a tag for each scan the stock is in; Top Movers adds the periods it leads,
   e.g. `Top Movers 1Y`, and Base Breakout the base's length in sessions, e.g. `Base Breakout 94d` (hover for its pivot).
-- **Strong sectors:** the sector name above the chart is shaded green when it's one of India's 5 strongest sectors
-  overall: the Breadth page's *Top 5 strong sectors* card (highest % now) at the selected %, not the day's biggest
-  gainers. Hover it for its rank and %.
-- **Flip** between stocks with **↑ / ↓** or the **‹ ›** buttons.
-- **Copy for TradingView / ↓ .txt** export the list as one section, e.g. `###SETUPS (20),NSE:SHAILY,…`.
+- **Strong sectors:** the sector tag is shaded green, with its rank (e.g. `Healthcare · #1 sector`), when it's one of
+  India's 5 strongest sectors overall: the top 5 of the Breadth page's *Strongest now* tab at the selected %, not the
+  day's biggest gainers. Hover it for its %.
+- **Flip** between stocks with **↑ / ↓** or the **‹ ›** buttons (the list's search and scan chip apply).
+- **Export to TradingView → Setups** copies or downloads the list as one section, e.g. `###SETUPS (20),NSE:SHAILY,…`.
 
 The lists are Trendvue's as-is: the dashboard's market-cap universe rule doesn't apply here. The scans are run after each
 close, so during market hours they're still the previous session's (the subtitle says which) while the prices and the
@@ -172,9 +188,11 @@ To change the scans, edit `SETUP_SCANS` / `SETUP_FILTER`, and `BREAKOUT_SCAN` / 
 ## Triage notes (Setups page)
 
 The **Chart | Notes** switch above the chart (or the **N** key; remembered between visits) swaps the chart for each
-setup stock's notes, at the same full width: the story on the left (status, what's driving it with its sources,
-the 3 latest concalls, sector and industry), the numbers on the right (results, ownership, health, earnings quality, guidance track record; one column
-on narrow windows). The notes are written once per setups session after India's close by `triage.py`. Code does the numbers; [DeepSeek](https://api-docs.deepseek.com/) (`deepseek-flash`)
+setup stock's notes, at the same full width, scrolling inside the card. A band on top holds the AI summary with chips
+for the sector and industry status, growth, the next results date, the guidance count and earnings quality. Below it, the
+story on the left (what's driving it with its sources and what to watch, the latest concall and the 2 before it folded,
+sector and industry), the numbers on the right (results, guidance track record with its first 3 points and the rest
+folded, earnings quality, ownership, financial health); one column on narrow windows. A Screener link sits in the header. The notes are written once per setups session after India's close by `triage.py`. Code does the numbers; [DeepSeek](https://api-docs.deepseek.com/) (`deepseek-flash`)
 does the reading.
 
 | Note | From | How |
@@ -208,23 +226,24 @@ does the reading.
 
 ## TradingView export
 
-**Copy for TradingView** and **↓ .txt** export the stocks in the current view, at the selected X%, as a watchlist
-(the file is named e.g. `Market Analysis India 2026-11-17 Strong within 10%.txt`):
+The **Export to TradingView** menu has a **Copy** and a **↓ .txt** for each list, at the selected X%, as a watchlist
+(the file is named e.g. `Market Analysis India 2026-11-17 Strong within 10%.txt`). On the Setups page it offers the setups (above).
 
-- **Strong:** every stock listed in the four cards, one header section per card.
+- **Strongest & gaining:** every stock in the Gaining today and Strongest now tabs (top 10 each) of both tables, one
+  header section per list: gaining sectors, gaining industries, strongest sectors, strongest industries.
   ```
   ###STRONG SECTORS TODAY,###Healthcare (40),NSE:GLAND,NSE:APLLTD,…,###STRONG INDUSTRIES TODAY,…
   ```
-- **All:** every sector as a header section (in the table's current sort, sectors with no stocks skipped), followed by its industries'
+- **All sectors:** every sector as a header section (in the Sectors All tab's current sort, sectors with no stocks skipped), followed by its industries'
   stocks. A sector's stocks are exactly its industries' stocks, so this covers every sector and industry without repeating a symbol.
   ```
   ###TEXTILES (14),###Textiles & Apparels (14),NSE:WELSPUNLIV,…,###HEALTHCARE (42),###Healthcare Services (15),…
   ```
 
-- TradingView sections are only one level deep, so each card (or sector) becomes a header section followed by one section per sector/industry.
+- TradingView sections are only one level deep, so each list (or sector) becomes a header section followed by one section per sector/industry.
   Section names include the stock count.
-- A watchlist can hold each symbol only once. In the Strong export a stock can appear in several cards, so it stays in the first
-  section it appears in, and later sections note it, e.g. `###Banks (17 - 17 listed above)`. The All export has no repeats.
+- A watchlist can hold each symbol only once. In the Strongest & gaining export a stock can appear in several lists, so it stays in the first
+  section it appears in, and later sections note it, e.g. `###Banks (17 - 17 listed above)`. The All sectors export has no repeats.
 - Symbols use the stock's exchange. India: `NSE:`/`BSE:`, with `-` and `&` turned into `_` as TradingView does (`NSE:BAJAJ_AUTO`, `NSE:M_M`).
   US: TradingView's own tickers, as-is (`NASDAQ:AAPL`, `NYSE:BRK.B`). The file name includes the market, e.g. `Market Analysis US 2026-11-17 Strong within 10%.txt`.
 - To import, choose the watchlist name ▾ → **Import list…** in TradingView and pick the .txt file. This is the documented route and keeps the sections.
