@@ -136,10 +136,10 @@ Laid out like Trendvue's watchlist, filling the window: on screens wider than 72
 list and the notes scroll inside the card, and the chart is sized to the room left. Narrower, the list (about 4 stocks high,
 scrolling) stacks above the chart and the page scrolls. The top bar says which session's scans these are.
 
-- **Left:** a search box (symbol, company, sector or industry), a chip per scan with its count (**All** first), and the
-  stocks in one scrolling list, newest in the setups first (stocks of the same age in Tight Consolidation's order,
-  tightest first, then the other breakouts, longest base first). Each row shows the symbol and its chip, the scans it's
-  in and its sector, its 1D move and its **age** in the setups. Age is the number
+- **Left:** the stocks in one scrolling list, newest in the setups first (stocks of the same age in Tight Consolidation's order,
+  tightest first, then the other breakouts, longest base first). Each row is one line: the symbol, its chip and its **age** in the setups, then its
+  1D move (a chip is left out only if a long symbol leaves no room; the chart header has it). The scans and sector are
+  in the chart header. Age is the number
   of sessions since the stock entered the list, counting the entry session and the latest one: **New** on the session
   it entered, then `2d`, `3d`, … Hover for the date it entered.
   A stock that drops out and comes back starts again at New. Age is worked out from the stored sessions (see below), so it
@@ -164,7 +164,7 @@ scrolling) stacks above the chart and the page scrolls. The top bar says which s
 - **Strong sectors:** the sector tag is shaded green, with its rank (e.g. `Healthcare · #1 sector`), when it's one of
   India's 5 strongest sectors overall: the top 5 of the Breadth page's *Strongest now* tab at the selected %, not the
   day's biggest gainers. Hover it for its %.
-- **Flip** between stocks with **↑ / ↓** or the **‹ ›** buttons (the list's search and scan chip apply).
+- **Flip** between stocks with **↑ / ↓** or the **‹ ›** buttons.
 - **Export to TradingView → Setups** copies or downloads the list as one section, e.g. `###SETUPS (20),NSE:SHAILY,…`.
 
 The lists are Trendvue's as-is: the dashboard's market-cap universe rule doesn't apply here. The scans are run after each

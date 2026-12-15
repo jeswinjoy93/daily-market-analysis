@@ -173,24 +173,20 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 .rotcap { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 
 /* Setups page: stock list on the left, chart (or notes) on the right */
-.setups { display: grid; grid-template-columns: 250px minmax(0, 1fr); padding: 0; overflow: hidden; }
+.setups { display: grid; grid-template-columns: 260px minmax(0, 1fr); padding: 0; overflow: hidden; }
 .slist { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); padding: 12px 8px 8px; gap: 10px; }
-.sltop { padding: 0 4px; display: flex; flex-direction: column; gap: 9px; }
-.search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--axis); border-radius: 9px; padding: 0 10px; min-height: 36px; }
-.search svg { flex-shrink: 0; stroke: var(--muted); }
-.search input { border: 0; outline: 0; flex: 1; min-width: 0; background: transparent; font-size: 13px; }
-.chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.chips button { font-size: 12px; padding: 3px 9px; border-radius: 999px; }
-.chips button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .slbody { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
-.sitem { flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left;
-  border: 0; border-radius: 9px; padding: 7px 9px; margin: 1px 0; background: transparent; min-height: 46px; }
+.sitem { flex-shrink: 0; display: flex; gap: 5px; align-items: center; width: 100%; text-align: left;
+  border: 0; border-radius: 9px; padding: 6px 7px 6px 9px; margin: 1px 0; background: transparent; min-height: 38px; }
 .sitem:hover { background: var(--hover); }
 .sitem[aria-selected="true"] { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--up); }
 .sitem .sym { font-weight: 650; }
-.sitem .co { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sitem .sr { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
-.sitem .sr > span { display: block; }
+/* the symbol always shows whole; its chip wraps onto a hidden second line when the row is too narrow for it */
+.sitem .nm { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; row-gap: 12px; height: 22px; overflow: hidden; }
+.sitem .nm .nse { margin-left: 5px; }
+.sitem .nm .sym { line-height: 22px; }
+.sitem .age { flex: none; }
+.sitem .sr { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
 .age { font-size: 11px; color: var(--muted); font-weight: 400; }
 .age.new { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--ink); color: var(--surface); font-weight: 650; font-size: 10.5px; }
 .slfoot { border-top: 1px solid var(--grid); padding: 8px 6px 0; font-size: 12px; color: var(--muted); }
@@ -381,11 +377,6 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
   <div id="viewSetups" hidden>
     <section class="card setups">
       <aside class="slist" aria-label="Setup stocks">
-        <div class="sltop">
-          <label class="search"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg>
-            <input id="setupSearch" type="search" placeholder="Search symbol or sector" aria-label="Filter setups" autocomplete="off"></label>
-          <div class="chips" id="setupChips" role="group" aria-label="Scan"></div>
-        </div>
         <div class="slbody" id="setupList" role="listbox" aria-label="Setup stocks"></div>
         <div class="slfoot"><kbd>↑</kbd> <kbd>↓</kbd> stock · <kbd>N</kbd> notes</div>
       </aside>
@@ -498,7 +489,7 @@ function renderTopbar() {
     : "Computed from live prices: previous close × today's move, against the 52-week high. Final numbers replace it after the end-of-day update.";
   $("livePill").innerHTML = d?.live ? `<span class="live" title="${esc(tip)}">LIVE ${esc((d.fetched_at || "").slice(11, 16))}</span>` : "";
   $("tbSub").innerHTML = setupsPage && setups.data?.date
-    ? `India · <span title="${esc(setupsText())}">scans of ${esc(fmtDate(setups.data.date))}</span>` : "";
+    ? `India · <span title="${esc(setupsText())}">${esc(fmtDate(setups.data.date))}</span>` : "";
 }
 
 function renderMetricSeg() {
@@ -810,11 +801,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu();
 // Trendvue's watchlist; the chart header names the scans it's in. ↑/↓ (or ‹ ›) flip through the list.
 const RANGES = { daily: { "1M": 22, "3M": 66, "6M": 132, "1Y": 252 }, weekly: { "6M": 26, "1Y": 52, "3Y": 156, "5Y": 260 } };
 const EMAS = [["ema20", "EMA 20"], ["ema50", "EMA 50"], ["ema200", "EMA 200"]];
-const SCAN_SHORT = { high_tight_flags_stocks: "HTF", near_ATH: "Near ATH", top_movers: "Top Movers", base_breakouts: "Base Breakout" };
-const SECTOR_SHORT = { "Automobile and Auto Components": "Auto", "Fast Moving Consumer Goods": "FMCG", "Oil, Gas & Consumable Fuels": "Oil & Gas",
-  "Information Technology": "IT", "Media, Entertainment & Publication": "Media", "Telecommunication": "Telecom", "Construction Materials": "Constr. Materials" };
 const setups = { data: null, loading: false, strong: new Map(), strongMetric: null, sel: null, freq: "daily", range: { daily: "1Y", weekly: "5Y" },
-  chart: null, panel: "chart", scan: "all", query: "" };
+  chart: null, panel: "chart" };
 if (store.get("setupPanel") === "notes") setups.panel = "notes";
 // "Tight Consolidation and above EMA 50": the filters every setup stock passes (setups stored before each setup
 // listed its own filters)
@@ -834,19 +822,14 @@ const setupsText = () => setupGroups().map(([names, f]) => `${names} with ${f.jo
 // export name: "Setups - Tight Consolidation + above EMA 50" while every setup has the same filters, else "Setups"
 const exportName = () => setupGroups().length > 1 ? "Setups" : `Setups - ${filtersText(" + ")}`;
 const scansOf = sym => (setups.data?.setups || []).filter(su => su.symbols.includes(sym));
-// Each stock once, newest in the setups first (fewest sessions; ties keep the stored order, tightest first)
+// Each stock once, newest in the setups first (fewest sessions; ties keep the stored order, tightest first):
+// what the list shows and ↑ ↓ / ‹ › flip through
 const allList = () => [...(setups.data?.stocks || [])].sort((a, b) => (a.age ?? Infinity) - (b.age ?? Infinity));
-// The list as filtered by the scan chips and the search box: what the list shows and ↑ ↓ / ‹ › flip through
-function curList() {
-  const q = setups.query.trim().toLowerCase();
-  return allList().filter(st => (setups.scan === "all" || scansOf(st.symbol).some(su => su.id === setups.scan)) &&
-    (!q || [st.symbol, st.company, st.sector, st.industry].some(v => (v || "").toLowerCase().includes(q))));
-}
 const ageText = st => st.age == null ? "" : st.age === 1 ? "New" : `${st.age}d`;
 const ageTip = st => st.age == null ? "" : st.age === 1 ? `New in the setups (${fmtDate(st.since)})`
   : `In the setups for ${st.age} sessions, since ${fmtDate(st.since)}`;
-// a scan's short name, with the periods Top Movers leads ("Top Movers 3M") and Base Breakout's base ("Base Breakout 94d")
-const scanLabel = (st, su, short) => (short ? SCAN_SHORT[su.id] || su.name : su.name) +
+// a scan's name, with the periods Top Movers leads ("Top Movers 3M") and Base Breakout's base ("Base Breakout 94d")
+const scanLabel = (st, su) => su.name +
   (su.id === "top_movers" && st.movers?.length ? " " + st.movers.join("/") : "") + (su.id === "base_breakouts" && st.base_days != null ? ` ${st.base_days}d` : "");
 try {
   const c = JSON.parse(store.get("setupChart") || "null");
@@ -910,9 +893,9 @@ function setupsFailed(e) {
   $("setupChart").innerHTML = "";
 }
 
-const selIndex = () => curList().findIndex(s => s.symbol === setups.sel);
+const selIndex = () => allList().findIndex(s => s.symbol === setups.sel);
 function selectSetup(i) {
-  const list = curList();
+  const list = allList();
   if (i < 0 || i >= list.length || list[i].symbol === setups.sel) return;
   setups.sel = list[i].symbol;
   renderSetupList(); renderSetupChart();
@@ -924,45 +907,26 @@ function renderSetups() {
   $("notice").innerHTML = "";
   renderTopbar();
   if (!d?.date) {
-    $("setupChips").innerHTML = "";
     $("setupList").innerHTML = `<div class="empty" style="padding:8px">No scans stored yet — they appear after the next update.</div>`;
     $("setupChart").innerHTML = "";
     return;
   }
-  renderSetupChips(); renderSetupList(); renderSetupChart();
-}
-// the scan chips: All, then each scan with how many of the list's stocks are in it
-function renderSetupChips() {
-  const all = allList(), chips = [["all", `All ${all.length}`, "Every setup stock"]].concat((setups.data.setups || []).map(su =>
-    [su.id, `${SCAN_SHORT[su.id] || su.name} ${all.filter(st => su.symbols.includes(st.symbol)).length}`, su.name]));
-  if (!chips.some(c => c[0] === setups.scan)) setups.scan = "all";
-  $("setupChips").innerHTML = chips.map(([id, label, tip]) => `<button data-scan="${esc(id)}" aria-pressed="${id === setups.scan}" title="${esc(tip)}">${esc(label)}</button>`).join("");
-}
-$("setupChips").addEventListener("click", e => {
-  const id = e.target.dataset.scan; if (!id || id === setups.scan) return;
-  setups.scan = id; renderSetupChips(); listFiltered();
-});
-$("setupSearch").addEventListener("input", e => { setups.query = e.target.value; listFiltered(); });
-// after a filter change: keep the selected stock if it's still listed, else select the first
-function listFiltered() {
-  const list = curList();
-  if (list.length && !list.some(s => s.symbol === setups.sel)) setups.sel = list[0].symbol;
   renderSetupList(); renderSetupChart();
 }
 
 function renderSetupList() {
-  const d = setups.data, list = curList();
+  const d = setups.data, list = allList();
   $("setupList").innerHTML = list.length ? list.map(st => {
-    const sub = scansOf(st.symbol).map(su => scanLabel(st, su, true)).join(" + ") + (st.sector ? " · " + (SECTOR_SHORT[st.sector] || st.sector) : "");
     return `<button class="sitem" role="option" data-sym="${esc(st.symbol)}" aria-selected="${st.symbol === setups.sel}" title="${esc(st.company || "")}">
-      <span style="min-width:0"><span class="sym">${esc(st.symbol)}</span>${nseChip(st, d.circuits_as_of, true)}<span class="co">${esc(sub)}</span></span>
-      <span class="sr"><span class="delta ${cls(r1(st.change_1d))}">${fmtPct(st.change_1d)}</span><span><span class="age${st.age === 1 ? " new" : ""}" title="${esc(ageTip(st))}">${ageText(st)}</span></span></span>
+      <span class="nm"><span class="sym">${esc(st.symbol)}</span>${nseChip(st, d.circuits_as_of, true)}</span>
+      <span class="age${st.age === 1 ? " new" : ""}" title="${esc(ageTip(st))}">${ageText(st)}</span>
+      <span class="sr delta ${cls(r1(st.change_1d))}">${fmtPct(st.change_1d)}</span>
     </button>`; }).join("")
-    : `<div class="empty" style="padding:8px">${(d.stocks || []).length ? "No setup matches." : "No setup stock passes its filters for this session."}</div>`;
+    : `<div class="empty" style="padding:8px">No setup stock passes its filters for this session.</div>`;
 }
 $("setupList").addEventListener("click", e => {
   const b = e.target.closest(".sitem"); if (!b) return;
-  selectSetup(curList().findIndex(s => s.symbol === b.dataset.sym));
+  selectSetup(allList().findIndex(s => s.symbol === b.dataset.sym));
 });
 document.addEventListener("keydown", e => {
   if (state.page !== "setups" || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, select, textarea")) return;
@@ -985,7 +949,7 @@ const scanTag = st => su => {
 };
 // The stock's header (name and price; sector, industry and scans), then the chart's legend and controls, or the notes
 function renderSetupChart() {
-  const el = $("setupChart"), list = curList(), i = selIndex(), st = list[i];
+  const el = $("setupChart"), list = allList(), i = selIndex(), st = list[i];
   if (!st) { el.innerHTML = `<div class="chempty">Nothing to chart.</div>`; setups.chart = null; return; }
   const t = setups.data?.triage, rec = t?.stocks?.[st.symbol], hasNotes = !!t, notes = hasNotes && setups.panel === "notes";
   const tvSym = `${st.exchange || "NSE"}:${st.symbol.replace(/[^A-Za-z0-9]/g, "_")}`, range = rangeOf(st);
@@ -1200,7 +1164,7 @@ function rangeOf(st) {
 }
 function drawChart() {
   const el = $("chart"); if (!el) return;
-  const st = curList()[selIndex()];
+  const st = allList()[selIndex()];
   const F = setups.data.bar_fields || ["date", "open", "high", "low", "close", "volume", "ema20", "ema50", "ema200"];
   const all = ((setups.data.charts || {})[st.symbol] || {})[setups.freq] || [];
   const bars = all.slice(-RANGES[setups.freq][setups.range[setups.freq]]).map(r => Object.fromEntries(F.map((k, j) => [k, r[j]])));
@@ -1341,7 +1305,7 @@ function drawChart() {
 // timeframe) and the legend, so the image stands on its own when shared. The SVG's colours come from the page's CSS
 // (variables, classes), which an image doesn't see: they're copied onto each element first.
 async function downloadChartPng() {
-  const svg = document.querySelector("#chart svg"), st = curList()[selIndex()];
+  const svg = document.querySelector("#chart svg"), st = allList()[selIndex()];
   if (!svg || !st) return;
   const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height, S = 3, PAD = 20;
   const clone = svg.cloneNode(true), from = svg.querySelectorAll("*"), to = clone.querySelectorAll("*");
