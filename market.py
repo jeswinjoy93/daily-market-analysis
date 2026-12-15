@@ -26,6 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -57,6 +58,7 @@ SETUP_ABOVE_EMA = "ema50"  # second filter: last close above this EMA (ema20/ema
 # (the scan's base_days: trading days since the pivot, ~62 = 3 calendar months); SETUP_ABOVE_EMA still applies.
 BREAKOUT_SCAN = ("base_breakouts", "Base Breakout")  # None = off
 BREAKOUT_MIN_BASE = 62
+SETUP_DATE_PROBES = 5  # setup stocks whose 1D move dates the scans (the date most of them agree on)
 MOVER_PERIODS = ("1d", "1w", "1m", "3m", "1y")  # Top Movers rows flag the periods they lead: is_1d, is_1w, ...
 CHART_BARS = 260  # bars per chart and timeframe: covers Trendvue's longest ranges (daily 1Y = 252, weekly 5Y = 260)
 REFRESH_MIN = 5  # minutes between live updates (GitHub workflow and local server)
@@ -614,12 +616,24 @@ def take_setups(con, now=None):
             b = breakouts[sym]
             stocks[-1].update(base_days=b.get("base_days"), pivot_date=b.get("pivot_date"), pivot_price=b.get("pivot_price"))
 
-    # Date the scans by a stock's 1D move: a setup stock, else the first stock of any scan.
-    probe = stocks[0]["symbol"] if stocks else next((rows[0]["symbol"] for rows in lists.values() if rows), None)
-    snap_date = None
-    if probe:
-        row = next(r for rows in lists.values() for r in rows if r["symbol"] == probe)
-        snap_date = _bar_session(charts[probe]["daily"] if probe in charts else _bars(probe, n=10), row.get("1D"))
+    # Date the scans by their stocks' 1D moves: the session most of the first SETUP_DATE_PROBES setup stocks agree on
+    # (else the first stock of any scan), since one stock's move can match another session's bar by chance. During
+    # market hours today's bar is still forming and the scans (run after a close) are from an earlier session, so
+    # today's bar is left out: on 2026-12-15 a morning fetch matched it and was stored as today, hiding later fetches.
+    live = in_market_hours(now, "in")
+    today = market_now("in", now).strftime("%Y-%m-%d")
+    scan_row = {}
+    for rows in lists.values():
+        for r in rows:
+            scan_row.setdefault(r["symbol"], r)
+    probes = [st["symbol"] for st in stocks[:SETUP_DATE_PROBES]] or [s for s in list(scan_row)[:1]]
+    votes = Counter()
+    for sym in probes:
+        bars = charts[sym]["daily"] if sym in charts else _bars(sym, n=10)
+        d = _bar_session([b for b in bars if not (live and b[0] >= today)], scan_row[sym].get("1D"))
+        if d:
+            votes[d] += 1
+    snap_date = max(votes, key=lambda d: (votes[d], d)) if votes else None  # a tie: the later session
     if not snap_date:  # empty scans, or no match: the latest final India session
         row = con.execute("SELECT MAX(snap_date) AS d FROM snapshots WHERE provisional = 0").fetchone()
         snap_date = row["d"] or market_now("in", now).strftime("%Y-%m-%d")
@@ -641,10 +655,11 @@ def take_setups(con, now=None):
         stocks = [st for st in stocks if st["symbol"] in keep]
         charts = {sym: c for sym, c in charts.items() if sym in keep}
 
-    live = in_market_hours(now, "in")
     data = {"filter": {"id": SETUP_FILTER[0], "name": SETUP_FILTER[1], "count": len(filt)}, "filters": filters,
             "setups": setup_list, "stocks": stocks}
     digest = _digest({"data": data, "charts": charts, "live": live})
+    with con:  # a live fetch dated after these scans' session was misdated (the scans' session only moves forward)
+        con.execute("DELETE FROM setups WHERE snap_date > ? AND live = 1", (snap_date,))
     have = con.execute("SELECT data_hash FROM setups WHERE snap_date = ?", (snap_date,)).fetchone()
     if have and have["data_hash"] == digest:
         return {"stored": False, "date": snap_date, "reason": "Setups already up to date."}
