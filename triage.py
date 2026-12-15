@@ -21,7 +21,9 @@ Code does the numbers, an LLM (DeepSeek) does the reading:
   still stored and shown.
 
 Runs once per setups session, after the close (triage_due), from `market.py auto`, the local server's loop, or
-`python3 market.py triage [force]`. Stored in the India database's `triage` table and exported with the setups.
+`python3 market.py triage [force]`. Stored in the India database's `triage` table, a few stocks at a time
+(TRIAGE_BATCH), and exported with the setups. `market.py` gives it a time budget (TRIAGE_BUDGET_SEC), so a GitHub
+run ends in time to save what it fetched; the next run carries on.
 """
 import html
 import io
@@ -59,6 +61,7 @@ SHOWN_HEADLINES = 6             # per stock, on the page
 TRANSCRIPT_CHARS = 120_000      # of a concall transcript sent to the model (~30K tokens)
 CONCALLS = 3                    # the latest concall and the 2 before it, each with the guidance read from it
 MAX_AI_ATTEMPTS = 3             # per stock and session, so a bad key or an outage doesn't retry forever
+TRIAGE_BATCH = 4                # stocks fetched, noted and stored together (one per AI worker)
 
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_FETCH_URL = "https://api.deepseek.com/v1/tools/fetch"
@@ -1058,8 +1061,10 @@ def _read_guidance(company, call, key, usage):
     return {**guidance_note(company, call, text, key, usage), "read_with": how} if text else None
 
 
-def take_triage(con, force=False, now=None):
-    """Triage the latest setups' stocks (only those not done yet, unless `force`) and their sectors and industries."""
+def take_triage(con, force=False, now=None, budget=None):
+    """Triage the latest setups' stocks (only those not done yet, unless `force`) and their sectors and industries,
+    TRIAGE_BATCH stocks at a time, each batch stored when done. With `budget` (seconds), no batch starts after it
+    has run out: the rest is left for the next call (triage_due stays true while stocks are missing)."""
     snap_date, _, stocks = _latest_setups(con)
     if not snap_date:
         return {"stored": False, "reason": "No setups stored yet."}
@@ -1070,6 +1075,25 @@ def take_triage(con, force=False, now=None):
     if not todo:
         return {"stored": False, "date": snap_date, "reason": "Triage already done for these setups."}
 
+    deadline = time.monotonic() + budget if budget else None
+    done_groups, n_st, n_gr, n_err = set(), 0, 0, 0
+    for i in range(0, len(todo), TRIAGE_BATCH):
+        if deadline and i and time.monotonic() > deadline:
+            break
+        batch = todo[i:i + TRIAGE_BATCH]
+        st_done, gr_done, errors = _triage_batch(con, snap_date, batch, stocks, have_st, groups, key, usage, today,
+                                                 force, done_groups)
+        n_st, n_gr, n_err = n_st + st_done, n_gr + gr_done, n_err + len(errors)
+        for e in errors:
+            print("[triage] note failed:", e, flush=True)
+        print(f"[triage] stored {n_st}/{len(todo)} stocks", flush=True)
+    return {"stored": n_st > 0, "date": snap_date, "stocks": n_st, "left": len(todo) - n_st, "groups": n_gr,
+            "notes": bool(key), "note_errors": n_err, **({"usage": usage.summary()} if key else {})}
+
+
+def _triage_batch(con, snap_date, todo, stocks, have_st, groups, key, usage, today, force, done_groups):
+    """Fetch, write and store the triage of the stocks in `todo` and of their sectors and industries not yet done
+    (stored for this session, or in `done_groups` by this call). Returns (stocks stored, groups stored, note errors)."""
     recs = {}
     for st in todo:  # facts, filings and news: plain fetches, spaced out
         sym, old = st["symbol"], have_st.get(st["symbol"]) or {}
@@ -1101,7 +1125,7 @@ def take_triage(con, force=False, now=None):
            {("industry", st.get("industry")) for st in todo if st.get("industry")}
     parent = {st.get("industry"): st.get("sector") for st in stocks}
     grecs = {}
-    for kind, name in sorted(want):
+    for kind, name in sorted(want - done_groups):
         if not _needs(have_gr[kind].get(name), key):
             continue
         q = f'"{name}" sector India' if kind == "sector" else f'"{name}" India stocks'
@@ -1178,10 +1202,8 @@ def take_triage(con, force=False, now=None):
             rec.setdefault("ai", None)
             con.execute("INSERT OR REPLACE INTO triage (snap_date, kind, name, fetched_at, data) VALUES (?, ?, ?, ?, ?)",
                         (snap_date, kind, name, fetched_at, json.dumps({**rec, **meta}, ensure_ascii=False)))
-    for e in errors:
-        print("[triage] note failed:", e)
-    return {"stored": True, "date": snap_date, "stocks": len(recs), "groups": len(grecs),
-            "notes": bool(key), "note_errors": len(errors), **({"usage": usage.summary()} if key else {})}
+    done_groups.update(grecs)
+    return len(recs), len(grecs), errors
 
 
 def load(con, snap_date):

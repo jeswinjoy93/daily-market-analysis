@@ -194,7 +194,9 @@ does the reading.
   the DeepSeek notes is still collected and shown. `DEEPSEEK_MODEL` picks another model.
 - **When:** after India's close, once the latest setups are final (`market.py auto`, the local server's loop, or
   `python3 market.py triage [force]`). Only stocks without notes are done, so a run costs nothing once a session is done.
-  A stock whose notes fail is retried up to 3 times. About 5 minutes for ~20 stocks (the fetches are spaced out).
+  A stock whose notes fail is retried up to 3 times. The fetches are spaced out: about 15 minutes for ~45 stocks. Stocks
+  are done 4 at a time and each batch is stored when done; `market.py` starts no batch after 10 minutes
+  (`TRIAGE_BUDGET_SEC`), so a GitHub run (40-minute limit) ends in time to save its data, and the next run carries on.
 - **Cost:** about 1,500 tokens per stock or group and ~13,000 per new transcript: roughly US$0.10 the first night
   and US$0.03–0.05 after, at DeepSeek's peak prices. Each run prints its token use and cost estimate.
 - **Public:** the notes are exported with the setups (`data/setups.json`), so they're on the public site.

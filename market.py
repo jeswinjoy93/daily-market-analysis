@@ -59,6 +59,7 @@ SETUP_ABOVE_EMA = "ema50"  # second filter: last close above this EMA (ema20/ema
 BREAKOUT_SCAN = ("base_breakouts", "Base Breakout")  # None = off
 BREAKOUT_MIN_BASE = 62
 SETUP_DATE_PROBES = 5  # setup stocks whose 1D move dates the scans (the date most of them agree on)
+TRIAGE_BUDGET_SEC = 600  # triage starts no batch after this, so a GitHub run ends in time to save its data
 MOVER_PERIODS = ("1d", "1w", "1m", "3m", "1y")  # Top Movers rows flag the periods they lead: is_1d, is_1w, ...
 CHART_BARS = 260  # bars per chart and timeframe: covers Trendvue's longest ranges (daily 1Y = 252, weekly 5Y = 260)
 REFRESH_MIN = 5  # minutes between live updates (GitHub workflow and local server)
@@ -954,7 +955,7 @@ if __name__ == "__main__":
                 import triage
                 if triage.triage_due(con):
                     try:
-                        res = triage.take_triage(con)
+                        res = triage.take_triage(con, budget=TRIAGE_BUDGET_SEC)
                         print("[triage]", json.dumps(res))
                         changed = changed or res["stored"]
                     except Exception as e:
@@ -968,7 +969,7 @@ if __name__ == "__main__":
     elif cmd == "triage":  # triage the latest setups now; "force" redoes the stocks already done
         import triage
         with closing(connect("in")) as con:
-            res = triage.take_triage(con, force=arg == "force")
+            res = triage.take_triage(con, force=arg == "force", budget=TRIAGE_BUDGET_SEC)
         print(json.dumps(res))
         _github_output(changed=str(res["stored"]).lower())
     elif cmd == "circuits":  # "force" downloads the file even if unchanged

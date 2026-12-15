@@ -41,6 +41,7 @@ permissions:
 
 env:
   TZ: Asia/Kolkata
+  PYTHONUNBUFFERED: "1"   # so a cancelled run's log still shows how far it got
   MARKET_DB: data/market.db
   MARKET_DB_US: data/market_us.db
   GH_TOKEN: ${{ github.token }}
@@ -48,7 +49,7 @@ env:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40   # triage starts no batch after 10 minutes (market.TRIAGE_BUDGET_SEC)
     concurrency:       # one update at a time, so database uploads never overlap
       group: update-dashboard
       cancel-in-progress: false
