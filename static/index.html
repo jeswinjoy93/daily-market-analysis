@@ -320,7 +320,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
   .bottomnav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
     background: var(--surface); border-top: 1px solid var(--border); padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
   .bottomnav button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px;
-    justify-content: center; font-size: 11.5px; color: var(--ink-2); }
+    justify-content: center; font-size: 11.5px; color: var(--ink-2); padding: 0 2px; white-space: nowrap; }
   .bottomnav button[aria-pressed="true"] { color: var(--ink); font-weight: 650; }
   body { padding-bottom: 72px; }
   .menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: 80px; min-width: 0; }
@@ -338,7 +338,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
     <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7"></rect><path d="M6 18 L10.5 12.5 L14 15 L20 7.5" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Daily Market Analysis</div>
     <nav class="tabs" id="pageSeg" aria-label="Pages">
       <button data-page="breadth" title="Sector and industry breadth: % of stocks near their 52-week high">Breadth</button>
-      <button data-page="setups" title="India: stocks in Trendvue's High Tight Flag, Near All-Time High or Top Movers scans that are also in Tight Consolidation, and Base Breakouts from a base of over 62 days; all closing above EMA 50, with charts">Setups <span class="badge" id="setupsBadge" hidden></span></button>
+      <button data-page="setups" title="India: stocks in Trendvue's High Tight Flag, Near All-Time High or Top Movers scans that are also in Tight Consolidation, and Base Breakouts from a base of over 62 days; all closing above EMA 50, with charts">Technical setups <span class="badge" id="setupsBadge" hidden></span></button>
     </nav>
     <div class="seg" id="marketSeg" role="group" aria-label="Market" hidden></div>
     <span class="tbsub" id="tbSub"></span>
@@ -391,7 +391,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 </div>
 <nav class="bottomnav" id="bottomNav" aria-label="Pages">
   <button data-page="breadth"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 18V11M9 18V6M14 18V9M19 18V4"></path></svg>Breadth</button>
-  <button data-page="setups"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16l5-6 4 3 7-8"></path></svg>Setups</button>
+  <button data-page="setups"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16l5-6 4 3 7-8"></path></svg>Technical setups</button>
   <button id="exportBtn2" aria-haspopup="true" aria-controls="exportMenu"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M11 3v11M6.5 9.5 11 14l4.5-4.5M4 18h14"></path></svg>Export</button>
 </nav>
 <div id="status" role="status" aria-live="polite"></div>
@@ -597,9 +597,9 @@ function renderKpis() {
   }
   if (state.market === "in" && setups.data?.stocks) {
     const all = setups.data.stocks, fresh = all.filter(s => s.age === 1).length;
-    tiles.push(`<div class="card kpi"><div class="kl">Setups</div>
+    tiles.push(`<div class="card kpi"><div class="kl">Technical setups</div>
       <div class="kbig">${all.length}${fresh ? ` <span class="newpill">${fresh} new</span>` : ""}</div>
-      <div><button class="linkbtn" data-page="setups">Open setups →</button></div></div>`);
+      <div><button class="linkbtn" data-page="setups">Open technical setups →</button></div></div>`);
   }
   $("kpis").innerHTML = tiles.join("");
 }
@@ -788,7 +788,7 @@ async function exportList(kind, how) {
   setStatus(`Downloaded ${count} symbols. In TradingView: watchlist name ▾ → Import list… → choose this file.`);
 }
 function openMenu() {
-  const rows = state.page === "setups" ? [["setups", `Setups (${allList().length})`, "Every setup stock, newest first"]]
+  const rows = state.page === "setups" ? [["setups", `Technical setups (${allList().length})`, "Every setup stock, newest first"]]
     : Object.entries(EXPORTS).map(([k, [t, s]]) => [k, t, s]);
   $("exportMenu").innerHTML = rows.map(([k, t, s]) => `<div class="mrow"><div><b>${esc(t)}</b><span>${esc(s)}</span></div>` +
     `<button data-export="${k}" data-how="copy">Copy</button><button data-export="${k}" data-how="txt" title="Download a .txt file for TradingView: watchlist menu → Import list…">↓ .txt</button></div>`).join("");
@@ -824,8 +824,8 @@ function setupGroups() {
 }
 // "High Tight Flag, Near All-Time High, Top Movers with Tight Consolidation and above EMA 50; Base Breakout with base over 62 days and above EMA 50"
 const setupsText = () => setupGroups().map(([names, f]) => `${names} with ${f.join(" and ")}`).join("; ");
-// export name: "Setups - Tight Consolidation + above EMA 50" while every setup has the same filters, else "Setups"
-const exportName = () => setupGroups().length > 1 ? "Setups" : `Setups - ${filtersText(" + ")}`;
+// export name: "Technical setups - Tight Consolidation + above EMA 50" while every setup has the same filters, else "Technical setups"
+const exportName = () => setupGroups().length > 1 ? "Technical setups" : `Technical setups - ${filtersText(" + ")}`;
 const scansOf = sym => (setups.data?.setups || []).filter(su => su.symbols.includes(sym));
 // Each stock once, newest in the setups first (fewest sessions; ties keep the stored order, tightest first):
 // what the list shows and ↑ ↓ / ‹ › flip through

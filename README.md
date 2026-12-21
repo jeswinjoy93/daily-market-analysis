@@ -9,7 +9,7 @@ During market hours the numbers are **live**, calculated from current prices.
 
 India's data comes from [Trendvue Segment Analysis](https://trendvue.in/segment-analysis?groupBy=sector_performance&sectorDrillMode=industries&metric=near_52w_high&p_near_52w_high=near_52w_10);
 the US data from TradingView's stock screener.
-It has no dependencies beyond the macOS system `python3` (3.9+). Optional: `pypdf` lets the Setups triage read
+It has no dependencies beyond the macOS system `python3` (3.9+). Optional: `pypdf` lets the Technical setups triage read
 concall transcripts itself, and a DeepSeek API key adds its AI notes (see [Triage notes](#triage-notes-setups-page)).
 
 ## Run
@@ -60,9 +60,9 @@ for free, as a static site on GitHub Pages:
 
 ## The dashboard
 
-The top bar holds the **Breadth / Setups** tabs (Setups shows how many setups there are), the **India / US** switch, a
+The top bar holds the **Breadth / Technical setups** tabs (Technical setups shows how many setups there are), the **India / US** switch, a
 **LIVE hh:mm** pill for a live session (the time of its last fetch) and the **Export to TradingView** menu. All choices
-are remembered between visits. On phones (520px and narrower) Breadth, Setups and Export move to a bar at the bottom.
+are remembered between visits. On phones (520px and narrower) Breadth, Technical setups and Export move to a bar at the bottom.
 
 Everything on the Breadth page follows the **Within 5% / 10% / 15% / 20%** selector ("% of stocks within X% of their
 52W high"): the percentages, the stock lists, the counts and the TradingView export.
@@ -72,7 +72,7 @@ at the bottom.
 
 - **Summary tiles:** the whole market's breadth (every stock in the universe, with its change in pts and a 6-session
   sparkline), how many sectors and industries are rising, falling or flat since the previous session, and (India) the
-  number of setups and how many are new, linking to the Setups page.
+  number of setups and how many are new, linking to the Technical setups page.
 - **Sectors** and **Industries** tables, side by side (stacked on narrow windows; on phones a Sectors / Industries switch
   shows one). Each has three tabs:
 
@@ -96,7 +96,7 @@ previous session's %) and `history` (the last 6 sessions' % per sector and indus
 
 India's NSE stocks carry a chip after the symbol (see [Circuit limits and F&O](#circuit-limits-and-fo)): **20% circuit**
 (or 10%, 5%, 2%), or **F&O** for stocks with futures and options, which have no fixed circuit. Hover a chip for the details.
-The Setups page shows the same chips in its list, in the chart header and on the PNG. BSE-only stocks get no chip.
+The Technical setups page shows the same chips in its list, in the chart header and on the PNG. BSE-only stocks get no chip.
 
 Long names are shortened with "…" (hover for the full name). On phones the sparklines are hidden to leave more room.
 
@@ -113,9 +113,9 @@ Long names are shortened with "…" (hover for the full name). On phones the spa
 - The All tabs still list groups that are too small to rank.
 - Restart the server after changing a setting. Stored data never needs re-fetching, because the rules are applied when the dashboard reads the data.
 
-## Setups page
+## Technical setups page
 
-The **Breadth / Setups** switch at the top opens **Setups** (also at `…/#setups`): the stocks in any of four Trendvue
+The **Breadth / Technical setups** switch at the top opens **Technical setups** (also at `…/#setups`): the stocks in any of four Trendvue
 daily scans that also pass that scan's filters, **each listed once**:
 
 | Scan | Trendvue scan | Filters |
@@ -179,7 +179,7 @@ scrolling) stacks above the chart and the page scrolls. The top bar says which s
   India's 5 strongest sectors overall: the top 5 of the Breadth page's *Strongest now* tab at the selected %, not the
   day's biggest gainers. Hover it for its %.
 - **Flip** between stocks with **↑ / ↓** or the **‹ ›** buttons.
-- **Export to TradingView → Setups** copies or downloads the list as one section, e.g. `###SETUPS (20),NSE:SHAILY,…`.
+- **Export to TradingView → Technical setups** copies or downloads the list as one section, e.g. `###TECHNICAL SETUPS (20),NSE:SHAILY,…`.
 
 The lists are Trendvue's as-is: the dashboard's market-cap universe rule doesn't apply here. The scans are run after each
 close, so during market hours they're still the previous session's (the subtitle says which) while the prices and the
@@ -200,7 +200,7 @@ To change the scans, edit `SETUP_SCANS` / `SETUP_FILTER`, and `BREAKOUT_SCAN` / 
 (scan ids are in `https://trendvue.in/api/daily_scans`);
 `SETUP_ABOVE_EMA` sets the EMA rule (`"ema20"`, `"ema50"`, `"ema200"`, or `None` to turn it off).
 
-## Triage notes (Setups page)
+## Triage notes (Technical setups page)
 
 The **Chart | Notes** switch above the chart (or the **N** key; remembered between visits) swaps the chart for each
 setup stock's notes, at the same full width, scrolling inside the card. A band on top holds the AI summary with chips
@@ -242,7 +242,7 @@ does the reading.
 ## TradingView export
 
 The **Export to TradingView** menu has a **Copy** and a **↓ .txt** for each list, at the selected X%, as a watchlist
-(the file is named e.g. `Market Analysis India 2026-11-17 Strong within 10%.txt`). On the Setups page it offers the setups (above).
+(the file is named e.g. `Market Analysis India 2026-11-17 Strong within 10%.txt`). On the Technical setups page it offers the setups (above).
 
 - **Strongest & gaining:** every stock in the Gaining today and Strongest now tabs (top 10 each) of both tables, one
   header section per list: gaining sectors, gaining industries, strongest sectors, strongest industries.
@@ -359,8 +359,8 @@ The databases are `data/market.db` (India) and `data/market_us.db` (US). Set `MA
 
 - `market.py`: per-market settings, India fetching, storage, comparison logic and static export, plus a command-line interface.
 - `us.py`: the US fetch from TradingView's screener.
-- `triage.py`: the Setups triage notes (Trendvue, screener.in, Google News, DeepSeek).
+- `triage.py`: the Technical setups triage notes (Trendvue, screener.in, Google News, DeepSeek).
 - `server.py`: the web server and the automatic live and end-of-day fetches.
 - `.github/workflows/update.yml`: the scheduled GitHub Pages build.
-- `static/index.html`: the dashboard (Breadth and Setups pages) and the TradingView export.
+- `static/index.html`: the dashboard (Breadth and Technical setups pages) and the TradingView export.
 - `install_schedule.sh`: the optional launchd schedule.
