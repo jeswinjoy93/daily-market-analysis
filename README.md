@@ -224,13 +224,20 @@ The dashboard's market-cap universe isn't applied on top: the screen has its own
   (Trendvue's, as elsewhere; TradingView's for a stock Trendvue's snapshot doesn't have yet) and why it's listed:
   `EPS +63.6% YoY`, `Revenue +35.4% YoY`, `PE 99.5`, `Results 7 Nov` (hover for the quarter's EPS and revenue), and a
   **Screener ↗** link.
-- **Chart | PE & EPS** (or the **P** key; remembered) in place of Chart | Notes. There are no notes or AI analysis here.
+- **Chart | PE & EPS | Fundamentals** (remembered; **P** opens PE & EPS and **F** Fundamentals, again to go back to the
+  chart) in place of Chart | Notes. There are no notes or AI analysis here.
   - **Chart:** the same price chart as Technical setups (Daily/Weekly, EMAs, volume colours, HVE/HVY/HVQ, ↓ PNG).
   - **PE & EPS:** screener.in's PE chart, over **3Y / 5Y / 10Y** (remembered): the PE line (weekly) with its
     **median** over the range shown, dashed (as screener shows it), and the trailing-12-month EPS below it as a stepped
     area, on one time axis (two panes rather than two scales on one plot). The legend has the PE now and how far it is
     from the median, the median, TTM EPS and its growth over the range (₹a → ₹b, %/yr); hover for a week's values.
     Consolidated figures when that's the company's default page on screener.in.
+  - **Fundamentals:** the 8 charts of the Financials section on Trendvue's stock pages, laid out the same way, 4 to a
+    row: **Annual** (the last 9 years: Sales, Net Profit, Net Profit Margin %, Total Debt) and **Quarterly** (the last
+    9 quarters: QoQ Sales and QoQ Net Profit, on the quarter before; YoY Sales and YoY Net Profit, on the same quarter
+    a year earlier). Each bar carries its % change (not the margin's), and is red when it fell; hover a bar for its
+    value and what it's compared with. ₹ crore; the bars start at zero (Trendvue's margin chart doesn't), and a % label
+    is lifted a line when it would run into the one before. Two to a row on narrower windows.
 - **Export to TradingView → Fundamental setups** copies or downloads the list as one section.
 
 **How it's fetched** (`fundamentals.py`; also `python3 market.py fundamentals [force]`): after India's close, once the
@@ -248,6 +255,9 @@ so it doesn't hold up the live refreshes.
   results (`VAL_AFTER_RESULTS`), for the new TTM EPS; in between, the page's PE is carried on to the latest daily close
   (close ÷ the latest TTM EPS). Requests are 2s apart; if screener.in refuses one (429/403), no more are made that
   run. Its terms may not allow automated use (see the triage limits below).
+- **Financials:** Trendvue's `/api/stock_bundle/<symbol>?parts=financials` (10 years, 13 quarters), on the same
+  schedule as the PE history (weekly, or daily for 3 days after results). A stock Trendvue has no statements for
+  (a recent listing) says so.
 - **Pace:** about 1.5s a stock on a normal day (~12 minutes for ~475 stocks), about 4s the first time (with the
   screener lookups). `market.py auto` starts no stock after 10 minutes (`FUND_BUDGET_SEC`) and each stock is stored
   when done, so the first fill takes 3–4 runs and a normal day 1–2. Stocks without charts go first. A stock whose

@@ -233,6 +233,20 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 .chart text.plabel { font-size: 11.5px; font-weight: 650; fill: var(--ink-2); }
 .chart .dot { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
 .clegend .sw.eps { width: 10px; height: 9px; border-radius: 2px; vertical-align: -1px; background: var(--eps-fill); opacity: .45; }
+/* Fundamentals panel (Fundamental setups): Trendvue's 8 financials charts, yearly and quarterly, 4 to a row */
+.finwrap { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.finwrap h3 { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: 4px 0 0; }
+.finwrap h3 .k { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.fgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1100px) { .fgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fcard { background: var(--page); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px 2px; min-width: 0; }
+.fcard .ft { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 650; color: var(--ink); }
+.fcard .ft span { font-size: 12px; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fcard svg { display: block; width: 100%; }
+.fcard text { font: 10px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.fcard text.pct { font-size: 10px; font-weight: 650; }
+.fcard .fbar:hover { opacity: .8; }
+.finsrc { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
 .clegend .sw.med { width: 15px; background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); opacity: 1; }
 
 /* Triage notes (triage.py): in place of the chart (Chart | Notes); a summary band, then the story and the numbers */
@@ -302,7 +316,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
   body.setups-page .clegend { height: 36px; overflow: hidden; align-content: center; line-height: 17px; }
   body.setups-page .setups { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   body.setups-page .schart { min-height: 0; overflow: hidden; }
-  body.setups-page .snotes { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: 6px; }
+  body.setups-page .snotes, body.setups-page .finwrap { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: 6px; }
 }
 @media (max-width: 1000px) { .groups { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) {
@@ -473,7 +487,7 @@ function renderView() {
   $("marketSeg").hidden = setupsPage || state.markets.length < 2;
   // the setups are India's: no setups tabs while the Breadth page shows another market (their space is kept)
   for (const p of LIST_PAGES) document.querySelector(`#pageSeg [data-page="${p}"]`).classList.toggle("ghost", !setupsPage && state.market !== "in");
-  $("slfoot").innerHTML = `<kbd>↑</kbd> <kbd>↓</kbd> stock · ` + (state.page === "fundamentals" ? `<kbd>P</kbd> PE &amp; EPS` : `<kbd>N</kbd> notes`);
+  $("slfoot").innerHTML = `<kbd>↑</kbd> <kbd>↓</kbd> stock · ` + (state.page === "fundamentals" ? `<kbd>P</kbd> PE · <kbd>F</kbd> fundamentals` : `<kbd>N</kbd> notes`);
   document.querySelectorAll("#levelSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.level === state.level));
   $("groups").dataset.level = state.level;
   closeMenu();
@@ -844,7 +858,7 @@ const setups = { data: null, loading: false, strong: new Map(), strongMetric: nu
 // Fundamental setups (fundamentals.py): the list comes in one file, each stock's charts in its own, loaded when shown
 const PE_RANGES = { "3Y": 3, "5Y": 5, "10Y": 10 };  // years of PE and TTM EPS (screener.in's, up to 10)
 const fund = { data: null, loading: false, sel: null, panel: "chart", charts: new Map(), pending: new Map(), peRange: "3Y" };
-if (store.get("fundPanel") === "pe") fund.panel = "pe";
+if (["pe", "fin"].includes(store.get("fundPanel"))) fund.panel = store.get("fundPanel");
 if (store.get("peRange") in PE_RANGES) fund.peRange = store.get("peRange");
 const cur = () => state.page === "fundamentals" ? fund : setups;
 // the stock's chart record: { daily, weekly, hv[, val] }; for Fundamental setups undefined until loaded, null if not fetched
@@ -1056,8 +1070,9 @@ function renderSetupChart() {
   const el = $("setupChart"), list = allList(), i = selIndex(), st = list[i], isFund = cur() === fund;
   if (!st) { el.innerHTML = `<div class="chempty">Nothing to chart.</div>`; setups.chart = null; return; }
   const t = isFund ? null : setups.data?.triage, rec = t?.stocks?.[st.symbol];
-  const panels = isFund ? [["chart", "Chart"], ["pe", "PE & EPS"]] : t ? [["chart", "Chart"], ["notes", "Notes"]] : null;
-  const second = isFund ? fund.panel === "pe" : !!t && setups.panel === "notes", notes = second && !isFund;
+  const panels = isFund ? [["chart", "Chart"], ["pe", "PE & EPS"], ["fin", "Fundamentals"]] : t ? [["chart", "Chart"], ["notes", "Notes"]] : null;
+  const shown = isFund ? fund.panel : t && setups.panel === "notes" ? "notes" : "chart";
+  const second = shown !== "chart", notes = shown === "notes";
   const tvSym = `${st.exchange || "NSE"}:${st.symbol.replace(/[^A-Za-z0-9]/g, "_")}`;
   const fh = st.from_high;
   const meta = [st.mcap != null ? `₹${Math.round(st.mcap).toLocaleString("en-IN")} cr` : "",
@@ -1066,19 +1081,20 @@ function renderSetupChart() {
   const tags = [st.industry ? `${sectorTag(st.sector)}<span class="sep">›</span><span class="ind">${esc(st.industry)}</span><span class="gap"></span>` : "",
     ...(isFund ? fundTags(st).map(([text, tip]) => `<span title="${esc(tip)}">${esc(text)}</span>`) : scansOf(st.symbol).map(scanTag(st))),
     scr && safeUrl(scr) ? `<a class="ext" href="${esc(scr)}" target="_blank" rel="noopener">Screener ↗</a>` : ""].join("");
-  const isNew = isFund ? st.new : st.age === 1, key = isFund ? "P" : "N";
-  const panelTip = p => p === "chart" ? "Price chart" : p === "pe" ? "PE and trailing-12-month EPS over 3, 5 or 10 years, from screener.in"
-    : `Triage notes${rec?.date ? ` of ${fmtDate(rec.date)}` : ""}: what's driving the stock, its sector and industry, results, ownership, earnings quality`;
+  const isNew = isFund ? st.new : st.age === 1;
+  const panelTip = p => p === "chart" ? `Price chart${isFund ? "" : " (N)"}` : p === "pe" ? "PE and trailing-12-month EPS over 3, 5 or 10 years, from screener.in (P)"
+    : p === "fin" ? "Yearly and quarterly sales, net profit, margin and debt, with their % changes, from Trendvue (F)"
+    : `Triage notes${rec?.date ? ` of ${fmtDate(rec.date)}` : ""}: what's driving the stock, its sector and industry, results, ownership, earnings quality (N)`;
   el.innerHTML = `<div class="chd">
       <div class="id"><a class="csym" href="https://trendvue.in/stocks/${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener" title="Open on Trendvue">${esc(st.symbol)}</a>${nseChip(st, cur().data.circuits_as_of)}
         ${isNew ? `<span class="newb" title="${esc(isFund ? newTip : ageTip(st))}">NEW</span>` : ""}<span class="co">${esc(st.company || "")}</span>
         <span class="px">₹${fmtP(st.close)}</span><span class="delta ${cls(r1(st.change_1d))}">${fmtPct(st.change_1d)}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</div>
       <div class="cnav">${panels ? `<div class="seg" id="panelSeg" role="group" aria-label="Show">${panels.map(([p, label]) =>
-          `<button data-panel="${p}" aria-pressed="${(p !== "chart") === second}" title="${esc(panelTip(p))} (${key})">${esc(label)}</button>`).join("")}</div>` : ""}
+          `<button data-panel="${p}" aria-pressed="${p === shown}" title="${esc(panelTip(p))}">${esc(label)}</button>`).join("")}</div>` : ""}
         <button id="setPrev" aria-label="Previous stock (↑)" title="Previous stock (↑)" ${i <= 0 ? "disabled" : ""}>‹</button>${i + 1} / ${list.length}<button id="setNext" aria-label="Next stock (↓)" title="Next stock (↓)" ${i >= list.length - 1 ? "disabled" : ""}>›</button></div>
     </div>
     <div class="ctags">${tags}</div>
-    ${notes ? `<div class="snotes" id="setupNotes"></div>` : second ? `<div class="ctools"><div class="clegend" id="clegend"></div>
+    ${notes ? `<div class="snotes" id="setupNotes"></div>` : shown === "fin" ? `<div class="finwrap" id="finchart"></div>` : second ? `<div class="ctools"><div class="clegend" id="clegend"></div>
       <div class="ctrl"><div class="seg" id="peRangeSeg" role="group" aria-label="PE range">${Object.keys(PE_RANGES).map(r =>
           `<button data-pe="${r}" aria-pressed="${r === fund.peRange}">${r}</button>`).join("")}</div></div></div>
     <div class="chart" id="pechart"></div>` : `<div class="ctools"><div class="clegend" id="clegend"></div>
@@ -1093,14 +1109,14 @@ function renderSetupChart() {
   $("setNext").onclick = () => selectSetup(i + 1);
   if (panels) $("panelSeg").onclick = e => { const p = e.target.dataset.panel; if (p) setPanel(p); };
   if (notes) return renderNotes(st);
-  if (second) $("peRangeSeg").onclick = e => { const r = e.target.dataset.pe; if (r && r !== fund.peRange) { fund.peRange = r; store.set("peRange", r); renderSetupChart(); } };
-  else {
+  if (shown === "pe") $("peRangeSeg").onclick = e => { const r = e.target.dataset.pe; if (r && r !== fund.peRange) { fund.peRange = r; store.set("peRange", r); renderSetupChart(); } };
+  else if (!second) {
     $("freqSeg").onclick = e => { const f = e.target.dataset.freq; if (f && f !== setups.freq) { setups.freq = f; saveChartPrefs(); renderSetupChart(); } };
     $("rangeSeg").onclick = e => { const r = e.target.dataset.range; if (r) { setups.range[setups.freq] = r; saveChartPrefs(); renderSetupChart(); } };
     $("chartPng").onclick = () => downloadChartPng().catch(e => setStatus(`Could not make the image: ${e.message}`));
   }
   if (isFund) {  // its charts come in their own file: load them (then draw), and the neighbours' for ↑ ↓
-    const box = $(second ? "pechart" : "chart"), c = chartOf(st);
+    const box = $(shown === "pe" ? "pechart" : shown === "fin" ? "finchart" : "chart"), c = chartOf(st);
     if (c === undefined) {
       box.innerHTML = `<div class="chempty">Loading ${esc(st.symbol)}'s charts…</div>`;
       fundChart(st.symbol).then(() => { if (cur() === fund && fund.sel === st.symbol) renderSetupChart(); })
@@ -1110,10 +1126,10 @@ function renderSetupChart() {
     for (const k of [i + 1, i - 1]) if (list[k]) fundChart(list[k].symbol).catch(() => {});
     if (c === null) { box.innerHTML = `<div class="chempty">${esc(st.symbol)}'s charts aren't fetched yet: after the close they're filled in over a few runs.</div>`; return; }
   }
-  second ? drawPe() : drawChart();
+  shown === "pe" ? drawPe() : shown === "fin" ? drawFin() : drawChart();
 }
-// Chart | Notes (Technical) or Chart | PE & EPS (Fundamental): one at a time, at the full width of the area; remembered,
-// and N (P) switches between them.
+// Chart | Notes (Technical) or Chart | PE & EPS | Fundamentals (Fundamental): one at a time, at the full width of the
+// area; remembered. N switches to the notes and back, P to PE & EPS, F to Fundamentals.
 function setPanel(p) {
   const m = cur();
   if (p === m.panel) return;
@@ -1121,9 +1137,10 @@ function setPanel(p) {
   renderSetupChart();
 }
 addEventListener("keydown", e => {
-  if (state.page !== "fundamentals" || e.altKey || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== "p"
+  if (state.page !== "fundamentals" || e.altKey || e.ctrlKey || e.metaKey || !["p", "f"].includes(e.key.toLowerCase())
       || e.target.closest?.("input, select, textarea")) return;
-  setPanel(fund.panel === "pe" ? "chart" : "pe");
+  const k = e.key.toLowerCase() === "p" ? "pe" : "fin";
+  setPanel(fund.panel === k ? "chart" : k);
 });
 addEventListener("keydown", e => {
   if (state.page !== "setups" || !setups.data?.triage || e.altKey || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== "n"
@@ -1651,18 +1668,93 @@ function drawPe() {
   $("xhit").addEventListener("pointerdown", move);
   $("xhit").addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); legend(pts.length - 1, false); });
 }
+// Fundamentals (Fundamental setups): the 8 charts of Trendvue's Financials widget, its last 9 years and 9 quarters,
+// each bar with its % change (on the year before; QoQ on the quarter before, YoY on the same quarter a year earlier)
+// and red when it fell. Values in ₹ crore; bars from zero. Hover a bar for its numbers.
+const FIN_CHARTS = [  // [section, title, column, unit, compared with the bar this many back, % labels]
+  ["annual", "Sales", 2, "cr", 1, true], ["annual", "Net Profit", 3, "cr", 1, true],
+  ["annual", "Net Profit Margin %", 4, "%", 1, false], ["annual", "Total Debt", 5, "cr", 1, true],
+  ["quarterly", "QoQ Sales", 2, "cr", 1, true], ["quarterly", "QoQ Net Profit", 3, "cr", 1, true],
+  ["quarterly", "YoY Sales", 2, "cr", 4, true], ["quarterly", "YoY Net Profit", 3, "cr", 4, true]];
+const FIN_BARS = 9;
+const finLabel = (sec, r) => {  // "FY26" (a year to March), "Dec '25"; a quarter "Sep '26"
+  if (sec === "quarterly") { const [m, y] = String(r[1] || r[0]).split(" "); return y ? `${m} '${y.slice(-2)}` : String(r[0]); }
+  return r[1] === 3 ? `FY${String(r[0]).slice(-2)}` : `${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][(r[1] || 12) - 1]} '${String(r[0]).slice(-2)}`;
+};
+const finVal = (v, unit) => v == null ? "—" : unit === "%" ? `${v.toFixed(1)}%` : `₹${Math.round(v).toLocaleString("en-IN")} cr`;
+const compact = v => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v);
+function drawFin() {
+  const el = $("finchart"); if (!el) return;
+  const st = allList()[selIndex()], c = st && chartOf(st);
+  if (!c) return;  // still loading
+  const fin = c.fin;
+  if (!fin) { el.innerHTML = `<div class="chempty">${esc(st.symbol)}'s financials aren't fetched yet.</div>`; return; }
+  if (!fin.annual.length && !fin.quarterly.length) { el.innerHTML = `<div class="chempty">Trendvue has no financial statements for ${esc(st.symbol)} yet.</div>`; return; }
+  const head = (sec, k) => `<h3>${sec === "annual" ? "Annual" : "Quarterly"} <span class="k">${k}</span></h3>`;
+  const cards = sec => `<div class="fgrid">${FIN_CHARTS.map((f, j) => f[0] === sec ? `<div class="fcard" data-j="${j}"></div>` : "").join("")}</div>`;
+  el.innerHTML = head("annual", "₹ crore · % on the year before") + cards("annual") +
+    head("quarterly", "₹ crore · QoQ on the quarter before, YoY on the same quarter a year earlier") + cards("quarterly") +
+    `<p class="finsrc">From Trendvue, as on its stock page${fin.at ? ` (fetched ${esc(fmtDate(fin.at))})` : ""}.</p>`;
+  // card height: the two rows fill the room left (scrolling inside when the grid is 2 wide), within 130-260px
+  const fixed = document.body.classList.contains("setups-page") && matchMedia("(min-width: 721px)").matches;
+  const cols = getComputedStyle(el.querySelector(".fgrid")).gridTemplateColumns.split(" ").length;
+  const room = fixed ? $("setupChart").getBoundingClientRect().bottom - el.getBoundingClientRect().top - 12 : 0;
+  const ch = Math.round(Math.max(130, Math.min(260, fixed && cols >= 4 ? (room - 2 * 26 - 24 - 10 - 2 * 34) / 2 : 170)));
+  el.querySelectorAll(".fcard").forEach(card => {
+    const [sec, title, col, unit, back, labels] = FIN_CHARTS[+card.dataset.j];
+    const all = fin[sec] || [], rows = all.slice(-FIN_BARS), off = all.length - rows.length;
+    const prevOf = i => { const k = off + i - back; return k >= 0 ? all[k][col] : null; };
+    const last = rows[rows.length - 1]?.[col];
+    card.innerHTML = `<div class="ft">${esc(title)}<span>${last == null ? "" : finVal(last, unit)}</span></div><svg></svg>`;
+    const W = Math.max(160, card.clientWidth - 20), H = ch, M = { t: labels ? 26 : 8, r: 10, b: 16, l: 34 };
+    const iw = W - M.l - M.r, ih = H - M.t - M.b, vals = rows.map(r => r[col]).filter(v => v != null);
+    if (!vals.length) { card.querySelector("svg").outerHTML = `<div class="chempty" style="padding:30px 0">No data.</div>`; return; }
+    let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    const span = hi - lo || 1; hi += hi > 0 ? span * 0.08 : 0; lo -= lo < 0 ? span * (labels ? 0.18 : 0.08) : 0;
+    const y = v => M.t + ih * (1 - (v - lo) / (hi - lo)), y0 = y(0), slot = iw / FIN_BARS, bw = Math.min(slot * 0.66, 30);
+    const x = i => M.l + slot * (i + 0.5 + FIN_BARS - rows.length), f1 = v => v.toFixed(1);
+    let g = ticksOf(lo, hi).map(v => `<line x1="${M.l}" x2="${W - M.r}" y1="${f1(y(v))}" y2="${f1(y(v))}" stroke="var(--grid)"/>` +
+      `<text x="${M.l - 5}" y="${f1(y(v) + 3.5)}" text-anchor="end">${unit === "%" ? +v.toFixed(1) : compact(v)}</text>`).join("");
+    const showAll = slot >= 34, mid = rows.length >> 1, pcts = [];
+    rows.forEach((r, i) => {
+      const v = r[col], p = prevOf(i), cx = x(i);
+      if (showAll || i === 0 || i === mid || i === rows.length - 1)
+        g += `<text x="${f1(cx)}" y="${H - 4}" text-anchor="middle">${esc(finLabel(sec, r))}</text>`;
+      if (v == null) return;
+      const down = p != null && v < p, chg = p != null && p !== 0 ? Math.round((v - p) / Math.abs(p) * 100) : null;
+      const yv = y(v), top = Math.min(yv, y0), h = Math.abs(y0 - yv), rr = Math.min(3, bw / 2, h), x0 = cx - bw / 2;
+      // rounded at the value end, square at zero
+      const bar = v >= 0
+        ? `M${f1(x0)} ${f1(y0)}V${f1(top + rr)}Q${f1(x0)} ${f1(top)} ${f1(x0 + rr)} ${f1(top)}H${f1(x0 + bw - rr)}Q${f1(x0 + bw)} ${f1(top)} ${f1(x0 + bw)} ${f1(top + rr)}V${f1(y0)}Z`
+        : `M${f1(x0)} ${f1(y0)}V${f1(yv - rr)}Q${f1(x0)} ${f1(yv)} ${f1(x0 + rr)} ${f1(yv)}H${f1(x0 + bw - rr)}Q${f1(x0 + bw)} ${f1(yv)} ${f1(x0 + bw)} ${f1(yv - rr)}V${f1(y0)}Z`;
+      const vs = p == null ? "" : ` (${chg == null ? "" : `${chg >= 0 ? "+" : ""}${chg}% `}on ${finLabel(sec, all[off + i - back])}: ${finVal(p, unit)})`;
+      g += `<g class="fbar"><path d="${bar}" fill="var(${down ? "--down" : "--up"})"/>` +
+        `<rect x="${f1(cx - slot / 2)}" y="${M.t}" width="${f1(slot)}" height="${ih}" fill="transparent"><title>${esc(`${finLabel(sec, r)}: ${finVal(v, unit)}${vs}`)}</title></rect></g>`;
+      if (labels && chg != null) pcts.push({ cx, y: v >= 0 ? top - 4 : yv + 11, up: v >= 0, chg, text: `${chg >= 0 ? "" : "−"}${Math.abs(chg)}%` });
+    });
+    // the % labels, each lifted (or, under a loss, lowered) a line when it would run into the one before
+    pcts.forEach((l, k) => {
+      const w = l.text.length * 5.8, prev = pcts[k - 1];
+      l.x0 = l.cx - w / 2; l.x1 = l.cx + w / 2;
+      if (prev && l.x0 < prev.x1 + 2 && Math.abs(l.y - prev.y) < 10) l.y = l.up ? Math.min(l.y, prev.y) - 10 : Math.max(l.y, prev.y) + 10;
+      g += `<text class="pct" x="${f1(l.cx)}" y="${f1(Math.max(9, Math.min(H - M.b - 2, l.y)))}" text-anchor="middle" style="fill:var(${l.chg >= 0 ? "--up-text" : "--down-text"})">${l.text}</text>`;
+    });
+    if (lo < 0) g += `<line x1="${M.l}" x2="${W - M.r}" y1="${f1(y0)}" y2="${f1(y0)}" stroke="var(--axis)"/>`;
+    card.querySelector("svg").outerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(`${st.symbol} ${title}, ${rows.map(r => `${finLabel(sec, r)} ${finVal(r[col], unit)}`).join(", ")}`)}">${g}</svg>`;
+  });
+}
 let chartResizeFrame = 0, chartWidth = 0;
-const redrawChart = () => $("pechart") ? drawPe() : drawChart();
+const redrawChart = () => $("pechart") ? drawPe() : $("finchart") ? drawFin() : drawChart();
 new ResizeObserver(() => {
   const w = $("setupChart").clientWidth;
-  if (!onList() || !($("chart") || $("pechart")) || w === chartWidth) return;
+  if (!onList() || !($("chart") || $("pechart") || $("finchart")) || w === chartWidth) return;
   chartWidth = w; cancelAnimationFrame(chartResizeFrame); chartResizeFrame = requestAnimationFrame(redrawChart);
 }).observe($("setupChart"));
 let chartWinH = innerHeight;  // the chart fills the window's height: redraw when that changes
 addEventListener("resize", () => {
   if (innerHeight === chartWinH) return;
   chartWinH = innerHeight;
-  if (onList() && ($("chart") || $("pechart"))) { cancelAnimationFrame(chartResizeFrame); chartResizeFrame = requestAnimationFrame(redrawChart); }
+  if (onList() && ($("chart") || $("pechart") || $("finchart"))) { cancelAnimationFrame(chartResizeFrame); chartResizeFrame = requestAnimationFrame(redrawChart); }
 });
 renderMetricSeg();
 renderView();

@@ -1,13 +1,14 @@
 """Fundamental setups (India): NSE stocks with a market cap over ₹1,000 cr whose latest quarter grew both EPS and
 revenue by more than 20% year on year, from TradingView's stock screener, each with a price chart (Trendvue's bars,
-as on the Technical setups page) and a PE vs TTM EPS chart (screener.in's, up to 10 years).
+as on the Technical setups page), a PE vs TTM EPS chart (screener.in's, up to 10 years) and the financials charts of
+Trendvue's stock page (yearly and quarterly sales, net profit, margin, debt).
 
     python3 market.py fundamentals [force]   # fetch now (force: the screen again even if this session's is stored)
 
 When: once per session, after India's final data is stored (`due`), from `market.py auto` and the local server's loop.
 The screen is one request. The charts take one Trendvue request per stock per session (10 years of daily bars, from
-which the weekly bars are built) and, about once a week per stock, one screener.in request (two the first time, to
-find its company id), so a first run over ~480 stocks takes about half an hour: `take` stops starting stocks after
+which the weekly bars are built) and, about once a week per stock, one Trendvue request for its financials and one
+screener.in request (two the first time, to find its company id), so a first run over ~480 stocks takes about half an hour: `take` stops starting stocks after
 `budget` seconds, each stock is stored when done, and the next run carries on (`due` stays true).
 
 Stored in the India database: `fundamentals` (the screen per session; full rows for the latest only), `fund_charts`
@@ -46,6 +47,7 @@ COLUMNS = ["name", "description", "exchange", "sector", "industry", "close", "ch
 
 TRENDVUE_GAP = 0.5   # s between Trendvue requests (it allows 120 a minute; each takes ~1s)
 SCREENER_GAP = 2.0   # s between screener.in requests (as triage.py)
+FIN_URL = "https://trendvue.in/api/stock_bundle/{}?parts=financials"  # the 8 charts of Trendvue's Financials widget
 SCREENER_SEARCH = "https://www.screener.in/api/company/search/?q={}&v=3&fts=1"
 SCREENER_CHART = "https://www.screener.in/api/company/{}/chart/?q=Price+to+Earning-Median+PE-EPS&days={}{}"
 VAL_DAYS = 3652      # 10 years of PE and TTM EPS (the page shows 3Y, 5Y or 10Y)
@@ -240,7 +242,28 @@ def _valuation(con, symbol, today):
             "url": url, "consolidated": consolidated, "at": today}
 
 
+def _financials(symbol, session):
+    """Trendvue's financials, as its stock page's Financials charts use them (₹ crore): yearly [year, month the year
+    ends, sales, net profit, net profit margin %, total debt] and quarterly [quarter, month it ends ("Sep 2026"), sales,
+    net profit], oldest first. Empty lists if Trendvue has no statements for the stock."""
+    _wait("trendvue", TRENDVUE_GAP)
+    try:
+        f = (M.fetch_json(FIN_URL.format(urllib.parse.quote(symbol, safe=""))).get("parts") or {}).get("financials") or {}
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        f = {}
+    f = f.get("value", f)  # (the page's API wraps it in "value")
+    return {"annual": [[r.get("Year"), r.get("Month"), r.get("Sales"), r.get("Net Profit"), r.get("NPM%"), r.get("Total Debt")]
+                       for r in f.get("annual_data") or []],
+            "quarterly": [[r.get("Quarter"), r.get("Result_Month"), r.get("Sales"), r.get("Net Profit")]
+                          for r in f.get("quarterly_data") or []],
+            "at": session}
+
+
 def _val_due(val, st, today):
+    """Whether a stock's PE history (or financials) is due again: after VAL_MAX_AGE days, or daily for
+    VAL_AFTER_RESULTS days after its results."""
     if not val:
         return True
     age = (date.fromisoformat(today) - date.fromisoformat(val["at"])).days
@@ -249,29 +272,31 @@ def _val_due(val, st, today):
 
 
 def _todo(con, session, stocks):
-    """[(stock, its stored row, needs bars, needs PE history)] for the stocks with anything due, the ones without a
-    chart first, then in the list's order."""
+    """[(stock, its stored row, needs bars, needs PE history, needs financials)] for the stocks with anything due,
+    the ones without a chart first, then in the list's order."""
     rows = {r["symbol"]: r for r in con.execute("SELECT * FROM fund_charts")}
     out = []
     for st in stocks:
         r = rows.get(st["symbol"])
         if r and r["fail_session"] == session and r["fails"] >= MAX_FAILS:
             continue
-        val = (json.loads(r["data"]) or {}).get("val") if r and r["data"] else None
+        rec = json.loads(r["data"]) if r and r["data"] else {}
+        val = rec.get("val")
         bars = not r or not r["data"] or (r["session"] or "") < session
         v = not (r and r["val_fail"] == session) and _val_due(val, st, session) \
             and not (r and r["data"] and val is None and r["val_at"] == session)  # screener has no page: once a session
-        if bars or v:
-            out.append((st, r, bars, v))
+        fin = rec.get("fin_fail") != session and _val_due(rec.get("fin"), st, session)
+        if bars or v or fin:
+            out.append((st, r, bars, v, fin))
     return sorted(out, key=lambda t: t[1] is not None and bool(t[1]["data"]))
 
 
-def fetch_chart(con, st, session, row=None, bars=True, val=True, screener_ok=True):
+def fetch_chart(con, st, session, row=None, bars=True, val=True, fin=True, screener_ok=True):
     """Fetch and store one stock's charts. Returns whether screener.in may still be asked this run."""
     sym, now = st["symbol"], datetime.now().isoformat(timespec="seconds")
     old = json.loads(row["data"]) if row and row["data"] else {}
     try:
-        rec = _bars(sym) if bars or not old else {k: old[k] for k in ("daily", "weekly", "hv")}
+        rec = {**old, **(_bars(sym) if bars or not old else {})}
     except Exception as e:
         fails = (row["fails"] if row and row["fail_session"] == session else 0) + 1
         with con:
@@ -279,6 +304,13 @@ def fetch_chart(con, st, session, row=None, bars=True, val=True, screener_ok=Tru
                         " DO UPDATE SET fails = excluded.fails, fail_session = excluded.fail_session", (sym, fails, session))
         print(f"[fundamentals] {sym} bars failed ({fails}/{MAX_FAILS}): {e}", file=sys.stderr)
         return screener_ok
+    if fin:
+        try:
+            rec["fin"] = _financials(sym, session)
+            rec.pop("fin_fail", None)
+        except Exception as e:  # the old ones stay; tried again next session
+            print(f"[fundamentals] {sym} financials failed: {e}", file=sys.stderr)
+            rec["fin_fail"] = session
     rec["val"], val_at, val_fail = old.get("val"), row["val_at"] if row else None, None
     if val and screener_ok:
         try:
@@ -309,12 +341,12 @@ def take(con, budget=None, force=False):
         out.update(res, stored=res["screen_stored"])
     stocks = _latest(con)[1]
     todo, start, done, screener_ok = _todo(con, session, stocks), time.monotonic(), 0, True
-    for st, row, bars, val in todo:
+    for st, row, bars, val, fin in todo:
         if budget is not None and time.monotonic() - start >= budget:
             break
-        if not bars and not screener_ok:  # only its PE history was due, and screener.in has refused this run
+        if not bars and not fin and not screener_ok:  # only its PE history was due, and screener.in has refused
             continue
-        screener_ok = fetch_chart(con, st, session, row, bars, val, screener_ok)
+        screener_ok = fetch_chart(con, st, session, row, bars, val, fin, screener_ok)
         done += 1
     left = len(_todo(con, session, stocks))
     out.update(stored=out["stored"] or done > 0, charts_done=done, charts_left=left)
@@ -361,13 +393,14 @@ def screen(con):
 
 
 def chart(con, symbol):
-    """One stock's charts for the page, or None: daily and weekly bars, highest-volume labels, and `val`, screener.in's
-    PE and TTM EPS with the PE carried on to the latest daily bar (its close / the latest TTM EPS), so it's current
-    between the weekly fetches."""
+    """One stock's charts for the page, or None: daily and weekly bars, highest-volume labels, `fin` (Trendvue's
+    financials) and `val`, screener.in's PE and TTM EPS with the PE carried on to the latest daily bar (its close / the
+    latest TTM EPS), so it's current between the weekly fetches."""
     r = con.execute("SELECT data FROM fund_charts WHERE symbol = ? AND data IS NOT NULL", (symbol,)).fetchone()
     if not r:
         return None
     rec = json.loads(r["data"])
+    rec.pop("fin_fail", None)
     val = rec.get("val")
     if val and val["pe"] and val["eps"] and val["eps"][-1][1] > 0:
         last, eps = val["pe"][-1][0], val["eps"][-1][1]
