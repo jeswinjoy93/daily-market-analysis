@@ -1,5 +1,6 @@
 """Fundamental setups (India): NSE stocks with a market cap over ₹1,000 cr whose latest quarter grew both EPS and
-revenue by more than 20% year on year, from TradingView's stock screener, each with a price chart (Trendvue's bars,
+revenue by more than 20% year on year, from TradingView's stock screener, and whose trailing-12-month EPS
+(screener.in's) is the highest of its last 12 quarters, each with a price chart (Trendvue's bars,
 as on the Technical setups page), a PE vs TTM EPS chart (screener.in's, up to 10 years) and the financials charts of
 Trendvue's stock page (yearly and quarterly sales, net profit, margin, debt).
 
@@ -54,6 +55,8 @@ VAL_DAYS = 3652      # 10 years of PE and TTM EPS (the page shows 3Y, 5Y or 10Y)
 VAL_MAX_AGE = 7      # days before a stock's PE history is fetched again (the page extends it with the daily closes)
 VAL_AFTER_RESULTS = 3  # days after a stock's results during which its PE history is fetched daily (new TTM EPS)
 ID_MAX_AGE = 90      # days before a screener.in company id lookup is redone
+EPS_HIGH_QUARTERS = 12  # the page lists only stocks whose latest TTM EPS is the highest of this many quarters' (itself included)
+EPS_REVISION_DAYS = 45  # a TTM EPS within this many days of a quarter's first figure revises it (the page's bars do the same)
 MAX_FAILS = 3        # failed chart fetches per stock and session before it waits for the next session
 BUDGET_SEC = 600     # `market.py auto`: no stock is started after this
 IST = ZoneInfo(M.MARKETS["in"]["tz"])
@@ -370,9 +373,38 @@ def _latest(con):
     return (r["snap_date"], json.loads(r["data"])["stocks"]) if r else (None, [])
 
 
+def _eps_quarters(eps):
+    """screener.in's TTM EPS points ([date, value], oldest first) as one value a quarter: a point within
+    EPS_REVISION_DAYS of a quarter's first one is a revision and replaces it."""
+    qs, first = [], None
+    for dt, v in eps or []:
+        if v is None:
+            continue
+        d = date.fromisoformat(dt[:10])
+        if first is not None and (d - first).days < EPS_REVISION_DAYS:
+            qs[-1] = v
+        else:
+            qs.append(v)
+            first = d
+    return qs
+
+
+def _eps_high(eps):
+    """True if the latest TTM EPS is a profit and the highest of the last EPS_HIGH_QUARTERS quarters' (a tie counts;
+    with fewer quarters, a recent listing or gaps in screener's data, of those there are), False if not, None with no
+    EPS history (no PE history from screener.in)."""
+    qs = _eps_quarters(eps)[-EPS_HIGH_QUARTERS:]
+    if not qs:
+        return None
+    return qs[-1] > 0 and qs[-1] >= max(qs)
+
+
 def screen(con):
-    """The latest screen for the page ({"date": None} if none): its stocks, each with `new` (not listed in the session
-    before), `chart` (its charts are stored) and its NSE circuit/F&O flags."""
+    """The latest screen for the page ({"date": None} if none): its stocks whose latest TTM EPS is at a
+    EPS_HIGH_QUARTERS-quarter high (_eps_high; the stored screen keeps them all, as their charts, which hold the EPS
+    history, are fetched for every one), each with `new` (not in the screen the session before), `chart` (its charts
+    are stored) and its NSE circuit/F&O flags. `eps_high` says how many were left out: `missed` (not at a high, or no
+    EPS history) and `pending` (charts not fetched yet: they may join when they are)."""
     r = con.execute("SELECT * FROM fundamentals ORDER BY snap_date DESC LIMIT 1").fetchone()
     if not r:
         return {"date": None, "stocks": []}
@@ -383,11 +415,16 @@ def screen(con):
     if prev:
         p = json.loads(prev["data"])
         before = set(p.get("symbols") or [st["symbol"] for st in p.get("stocks", [])])
-    charted = {x["symbol"] for x in con.execute("SELECT symbol FROM fund_charts WHERE data IS NOT NULL")}
-    flags = M.circuit_flags(con, [st["symbol"] for st in data["stocks"]])
-    for st in data["stocks"]:
+    eps = {x[0]: json.loads(x[1]) if x[1] else None
+           for x in con.execute("SELECT symbol, json_extract(data, '$.val.eps') FROM fund_charts WHERE data IS NOT NULL")}
+    kept = [st for st in data["stocks"] if _eps_high(eps.get(st["symbol"]))]
+    pending = sum(st["symbol"] not in eps for st in data["stocks"])
+    data["eps_high"] = {"quarters": EPS_HIGH_QUARTERS, "missed": len(data["stocks"]) - len(kept) - pending, "pending": pending}
+    data["stocks"] = kept
+    flags = M.circuit_flags(con, [st["symbol"] for st in kept])
+    for st in kept:
         st.update(flags.get(st["symbol"], {}), new=before is not None and st["symbol"] not in before,
-                  chart=st["symbol"] in charted)
+                  chart=st["symbol"] in eps)
     return {"date": r["snap_date"], "fetched_at": r["fetched_at"], "circuits_as_of": M.circuits_as_of(con),
             "bar_fields": M.BAR_FIELDS, **data}
 

@@ -215,6 +215,15 @@ To change the scans, edit `SETUP_SCANS` / `SETUP_FILTER`, and `BREAKOUT_SCAN` / 
 | EPS growth, latest quarter YoY, over 20% (diluted) | `earnings_per_share_diluted_yoy_growth_fq` | `MIN_EPS_YOY` |
 | Revenue growth, latest quarter YoY, over 20% | `total_revenue_yoy_growth_fq` | `MIN_REV_YOY` |
 
+Of those, the page lists only the stocks whose latest trailing-12-month EPS is a profit and the highest of its last
+**12 quarters** (`EPS_HIGH_QUARTERS`; a tie counts): screener.in's TTM EPS, the bars of PE & EPS below (one a quarter,
+a revision within 45 days replacing its quarter's figure). A stock with fewer than 12 quarters of it (a recent listing,
+gaps in screener's data) needs the highest of those it has. One with no EPS history (screener.in has no page for it) is
+left out, and so is one whose PE history isn't fetched yet, until it is. The stored screen
+keeps every stock TradingView returns, since each one's charts (which hold the EPS history) are fetched; the rule is
+applied when the list is served (`_eps_high` in `fundamentals.py`), and the top bar's tooltip says how many it left out.
+**New** still means new to TradingView's screen.
+
 REIT and InvIT units (KRT.RR, NHIT, IndiGrid…) are left out: TradingView lists them as common stock, but they aren't
 companies (told apart by name: Trust / REIT / InvIT without Limited / Ltd). They're named in the top bar's tooltip.
 The dashboard's market-cap universe isn't applied on top: the screen has its own.

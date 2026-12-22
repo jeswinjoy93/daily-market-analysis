@@ -366,7 +366,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
     <nav class="tabs" id="pageSeg" aria-label="Pages">
       <button data-page="breadth" title="Sector and industry breadth: % of stocks near their 52-week high">Breadth</button>
       <button data-page="setups" title="India: stocks in Trendvue's High Tight Flag, Near All-Time High or Top Movers scans that are also in Tight Consolidation, and Base Breakouts from a base of over 62 days; all closing above EMA 50, with charts">Technical setups <span class="badge" id="setupsBadge" hidden></span></button>
-      <button data-page="fundamentals" title="India: NSE stocks over ₹1,000 cr whose latest quarter grew both EPS and revenue more than 20% year on year (TradingView screener), with price and PE vs EPS charts">Fundamental setups <span class="badge" id="fundBadge" hidden></span></button>
+      <button data-page="fundamentals" title="India: NSE stocks over ₹1,000 cr whose latest quarter grew both EPS and revenue more than 20% year on year (TradingView screener) and whose TTM EPS is the highest of its last 12 quarters, with price and PE vs EPS charts">Fundamental setups <span class="badge" id="fundBadge" hidden></span></button>
     </nav>
     <div class="seg" id="marketSeg" role="group" aria-label="Market" hidden></div>
     <span class="tbsub" id="tbSub"></span>
@@ -1087,8 +1087,12 @@ const resultsTip = st => [st.results ? `Results on ${fmtDate(st.results)} (quart
   st.next_results ? `next expected around ${fmtDate(st.next_results)}` : ""].filter(Boolean).join("; ");
 function fundText() {
   const c = fund.data?.criteria || { min_mcap_cr: 1000, min_eps_yoy: 20, min_rev_yoy: 20 }, x = fund.data?.excluded || [];
+  const e = fund.data?.eps_high, q = e?.quarters ?? 12;
   return `NSE stocks with market cap over ₹${c.min_mcap_cr.toLocaleString("en-IN")} cr whose latest quarter's EPS grew more than ` +
-    `${c.min_eps_yoy}% and revenue more than ${c.min_rev_yoy}% year on year (TradingView's screener), fetched after the close` +
+    `${c.min_eps_yoy}% and revenue more than ${c.min_rev_yoy}% year on year (TradingView's screener), fetched after the close, ` +
+    `and whose trailing-12-month EPS (screener.in's) is a profit and the highest of its last ${q} quarters (of those it has, with fewer)` +
+    (e?.missed ? `. ${e.missed} more pass TradingView's screen but not that (or have no EPS history on screener.in)` : "") +
+    (e?.pending ? `. ${e.pending} more wait for their EPS history to be fetched` : "") +
     (x.length ? `. REIT and InvIT units left out: ${x.join(", ")}` : "");
 }
 const fundTags = st => [
