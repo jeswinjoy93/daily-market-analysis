@@ -322,9 +322,10 @@ def take(con, budget=None, force=False):
 
 
 def due(con):
-    """After the latest final India session: its screen isn't stored yet, or some of its charts are due."""
+    """Outside India's market hours (so the charts never hold up the live refreshes), after the latest final India
+    session: its screen isn't stored yet, or some of its charts are due."""
     session = _session(con)
-    if not session:
+    if not session or M.in_market_hours(None, "in"):
         return False
     snap, stocks = _latest(con)
     return not snap or snap < session or bool(_todo(con, session, stocks))

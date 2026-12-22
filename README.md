@@ -234,7 +234,8 @@ The dashboard's market-cap universe isn't applied on top: the screen has its own
 - **Export to TradingView → Fundamental setups** copies or downloads the list as one section.
 
 **How it's fetched** (`fundamentals.py`; also `python3 market.py fundamentals [force]`): after India's close, once the
-session's final data is stored (`market.py auto` and the local server's loop), so it's never live.
+session's final data is stored (`market.py auto` and the local server's loop), and never during India's market hours,
+so it doesn't hold up the live refreshes.
 
 - **The screen:** one TradingView request per session. Stored in the India database's `fundamentals` table (the full
   list for the latest session, only the symbols for earlier ones, which gives **New**).
