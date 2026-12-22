@@ -337,6 +337,9 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .kpi { padding: 12px 14px; } .kpi .kbig { font-size: 24px; } .kpi .kcounts { gap: 10px; } .kpi .kcounts b { font-size: 20px; }
   .kpi .spark { display: none; }
+  /* Technical setups: no scan names in the header, no EMA keys in the chart's legend; Fundamental setups: no EPS,
+     revenue, PE or results tags in the header */
+  #setupChart.tech .ctags .scan, #setupChart.tech .clegend .ema, #setupChart .ctags .fact { display: none; }
 }
 /* phones: the pages and export move to a bar at the bottom */
 .bottomnav { display: none; }
@@ -1078,7 +1081,7 @@ const scanTag = st => su => {
   if (su.id === "top_movers" && st.movers?.length) tip += ` (top mover over ${st.movers.join(", ")})`;
   if (su.id === "base_breakouts" && st.base_days != null) tip += `: broke out of a ${st.base_days}-session base` + (st.pivot_price != null
     ? ` (pivot ₹${fmtP(st.pivot_price)}${st.pivot_date ? ` on ${fmtDate(st.pivot_date)}` : ""})` : "");
-  return `<span title="${esc(tip)}">${esc(scanLabel(st, su))}</span>`;
+  return `<span class="scan" title="${esc(tip)}">${esc(scanLabel(st, su))}</span>`;
 };
 // Fundamental setups: why a stock is listed (the screen's numbers, TradingView's), as tags in the chart header
 const newTip = "New: not in the list in the session before";
@@ -1105,6 +1108,7 @@ const fundTags = st => [
 function renderSetupChart() {
   const el = $("setupChart"), list = allList(), i = selIndex(), st = list[i], isFund = cur() === fund;
   if (!st) { el.innerHTML = `<div class="chempty">Nothing to chart.</div>`; setups.chart = null; return; }
+  el.classList.toggle("tech", !isFund);  // phones: no scan names or EMA keys on Technical setups (CSS)
   const t = isFund ? null : setups.data?.triage, rec = t?.stocks?.[st.symbol];
   const panels = isFund ? [["chart", "Chart"], ["pe", "PE & EPS"], ["fin", "Fundamentals"]] : t ? [["chart", "Chart"], ["notes", "Notes"]] : null;
   const shown = isFund ? fund.panel : t && setups.panel === "notes" ? "notes" : "chart";
@@ -1115,7 +1119,7 @@ function renderSetupChart() {
     fh == null ? "" : fh >= -0.05 ? "at its 52W high" : `${(-fh).toFixed(1)}% below 52W high`].filter(Boolean).join(" · ");
   const scr = isFund ? (chartOf(st)?.val?.url || `https://www.screener.in/company/${encodeURIComponent(st.symbol)}/`) : notes ? rec?.screener_url : null;
   const tags = [st.industry ? `${sectorTag(st.sector)}<span class="sep">›</span><span class="ind">${esc(st.industry)}</span><span class="gap"></span>` : "",
-    ...(isFund ? fundTags(st).map(([text, tip]) => `<span title="${esc(tip)}">${esc(text)}</span>`) : scansOf(st.symbol).map(scanTag(st))),
+    ...(isFund ? fundTags(st).map(([text, tip]) => `<span class="fact" title="${esc(tip)}">${esc(text)}</span>`) : scansOf(st.symbol).map(scanTag(st))),
     scr && safeUrl(scr) ? `<a class="ext" href="${esc(scr)}" target="_blank" rel="noopener">Screener ↗</a>` : ""].join("");
   const isNew = isFund ? st.new : st.age === 1;
   const panelTip = p => p === "chart" ? `Price chart${isFund ? "" : " (N)"}` : p === "pe" ? "PE and trailing-12-month EPS over 3, 5 or 10 years, from screener.in (P)"
@@ -1505,7 +1509,7 @@ function drawChart() {
         ((what => what && b.volume ? ` <span class="sw vol" style="background:var(--vol-${vcol(j)})"></span>${what}` : "")(
           [hv.has(b.date) ? `<b title="${esc(HV_TIP[hv.get(b.date)])}">${hv.get(b.date)}</b>` : "",
            VOL_KIND[vkind[j].kind] || "", vkind[j].ppv ? "Pocket pivot" : ""].filter(Boolean).join(" · "))) + `</span>` : "") : "") +
-      EMAS.map(([k, l]) => `<span><span class="sw" style="background:var(--${k})"></span>${l} ${b[k] > 0 ? fmtP0(b[k]) : "—"}</span>`).join("") +
+      EMAS.map(([k, l]) => `<span class="ema"><span class="sw" style="background:var(--${k})"></span>${l} ${b[k] > 0 ? fmtP0(b[k]) : "—"}</span>`).join("") +
       (!hover && base ? `<span title="${esc(`Base from ${fmtDate(base.from)} to the breakout on ${fmtDate(base.to)}: pivot (dashed) ₹${fmtP(base.pivot)}, low ₹${fmtP(base.low)}`)}">` +
         `<span class="sw base"></span>Base ${st.base_days ?? ""}${st.base_days != null ? "d" : ""} · pivot ${fmtP0(base.pivot)} · ${base.depth.toFixed(0)}% deep</span>` : "");
   };
