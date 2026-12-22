@@ -228,8 +228,9 @@ The dashboard's market-cap universe isn't applied on top: the screen has its own
   chart) in place of Chart | Notes. There are no notes or AI analysis here.
   - **Chart:** the same price chart as Technical setups (Daily/Weekly, EMAs, volume colours, HVE/HVY/HVQ, ↓ PNG).
   - **PE & EPS:** screener.in's PE chart, over **3Y / 5Y / 10Y** (remembered): the PE line (weekly) with its
-    **median** over the range shown, dashed (as screener shows it), and the trailing-12-month EPS below it as a stepped
-    area, on one time axis (two panes rather than two scales on one plot). The legend has the PE now and how far it is
+    **median** over the range shown, dashed (as screener shows it), and the trailing-12-month EPS below it as bars, one
+    a quarter at its results date (as screener.in draws it; a figure screener revises within 45 days, usually from the
+    annual report, replaces that quarter's bar rather than adding one), on one time axis (two panes rather than two scales on one plot). The legend has the PE now and how far it is
     from the median, the median, TTM EPS and its growth over the range (₹a → ₹b, %/yr); hover for a week's values.
     Consolidated figures when that's the company's default page on screener.in.
   - **Fundamentals:** the 8 charts of the Financials section on Trendvue's stock pages, laid out the same way, 4 to a
