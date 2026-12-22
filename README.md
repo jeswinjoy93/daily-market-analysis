@@ -241,7 +241,7 @@ The dashboard's market-cap universe isn't applied on top: the screen has its own
   - **Fundamentals:** the 8 charts of the Financials section on Trendvue's stock pages, laid out the same way, 4 to a
     row: **Annual** (the last 9 years: Sales, Net Profit, Net Profit Margin %, Total Debt) and **Quarterly** (the last
     9 quarters: QoQ Sales and QoQ Net Profit, on the quarter before; YoY Sales and YoY Net Profit, on the same quarter
-    a year earlier). Each bar carries its % change (not the margin's), and is red when it fell (Total Debt, where less is better, the other way round: red when debt rose, and its % green for a fall, red for a rise); hover a bar for its
+    a year earlier). Each bar carries its % change (not the margin's), and is green, or red when it fell (Total Debt, where less is better, the other way round: red when debt rose, and its % green for a fall, red for a rise); hover a bar for its
     value and what it's compared with. ₹ crore; the bars start at zero (Trendvue's margin chart doesn't), and a % label
     is lifted a line when it would run into the one before. Two to a row on narrower windows.
 - **Export to TradingView → Fundamental setups** copies or downloads the list as one section.

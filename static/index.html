@@ -21,7 +21,7 @@
   --vol-hv: #2457d6; --vol-up: #1a9a4b; --vol-down: #d63b3b; --vol-dry: #f08c00; --vol-rest: #a3a29b;
   --base-fill: #006300;  /* Base Breakout: base shading */
   --strong-bg: #1f7a3a;  /* white text 5.6:1 */
-  --pe-line: #2a78d6; --eps-fill: #1baf7a;  /* Fundamental setups: PE line, TTM EPS area */
+  --pe-line: #2a78d6; --eps-fill: #1baf7a;  /* Fundamental setups: PE line; green bars (TTM EPS, the Fundamentals charts) */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -1811,7 +1811,7 @@ function drawFin() {
         ? `M${f1(x0)} ${f1(y0)}V${f1(top + rr)}Q${f1(x0)} ${f1(top)} ${f1(x0 + rr)} ${f1(top)}H${f1(x0 + bw - rr)}Q${f1(x0 + bw)} ${f1(top)} ${f1(x0 + bw)} ${f1(top + rr)}V${f1(y0)}Z`
         : `M${f1(x0)} ${f1(y0)}V${f1(yv - rr)}Q${f1(x0)} ${f1(yv)} ${f1(x0 + rr)} ${f1(yv)}H${f1(x0 + bw - rr)}Q${f1(x0 + bw)} ${f1(yv)} ${f1(x0 + bw)} ${f1(yv - rr)}V${f1(y0)}Z`;
       const vs = p == null ? "" : ` (${chg == null ? "" : `${chg >= 0 ? "+" : ""}${chg}% `}on ${finLabel(sec, all[off + i - back])}: ${finVal(p, unit)})`;
-      g += `<g class="fbar"><path d="${bar}" fill="var(${down ? "--down" : "--up"})"/>` +
+      g += `<g class="fbar"><path d="${bar}" fill="var(${down ? "--down" : "--eps-fill"})"/>` +
         `<rect x="${f1(cx - slot / 2)}" y="${M.t}" width="${f1(slot)}" height="${ih}" fill="transparent"><title>${esc(`${finLabel(sec, r)}: ${finVal(v, unit)}${vs}`)}</title></rect></g>`;
       if (labels && chg != null) pcts.push({ cx, y: v >= 0 ? top - 4 : yv + 11, up: v >= 0, chg, good: lowerBetter ? chg <= 0 : chg >= 0, text: `${chg >= 0 ? "" : "−"}${Math.abs(chg)}%` });
     });
