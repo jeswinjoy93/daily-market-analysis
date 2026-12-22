@@ -197,6 +197,11 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 .slfoot { border-top: 1px solid var(--grid); padding: 8px 6px 0; font-size: 12px; color: var(--muted); }
 .slfoot kbd { font: inherit; font-size: 11px; border: 1px solid var(--grid); border-radius: 4px; padding: 0 4px; background: var(--surface); }
 .schart { padding: 12px 16px 10px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+/* a swiped-in stock slides in from the side it came from */
+@keyframes slideL { from { transform: translateX(28px); opacity: .3; } }
+@keyframes slideR { from { transform: translateX(-28px); opacity: .3; } }
+.schart.slide-l { animation: slideL .18s ease-out; } .schart.slide-r { animation: slideR .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .schart.slide-l, .schart.slide-r { animation: none; } }
 .chd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .chd .id { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-variant-numeric: tabular-nums; }
 .chd .csym { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
@@ -326,9 +331,8 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
   .groups[data-level="sector"] #indCard, .groups[data-level="industry"] #secCard { display: none; }
   .levelseg { display: flex; } .levelseg button { flex: 1; }
   .setups { grid-template-columns: minmax(0, 1fr); }
-  .slist { border-right: 0; border-bottom: 1px solid var(--border); max-height: 320px; }
-  .slbody { flex: 1 1 auto; }
-  .slfoot { display: none; }
+  /* no stock list: swipe the chart left for the next stock, right for the one before (or ‹ ›) */
+  .slist { display: none; }
   .schart { padding: 12px 12px 8px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .kpi { padding: 12px 14px; } .kpi .kbig { font-size: 24px; } .kpi .kcounts { gap: 10px; } .kpi .kcounts b { font-size: 20px; }
@@ -351,6 +355,8 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
   .stocks .hd, .stock { grid-template-columns: minmax(0, 1fr) 58px repeat(3, 46px); gap: 4px; }
   #status { bottom: 84px; }
 }
+/* touch phones: swiping moves between the stocks, so the header keeps just the position (n / total), not ‹ › */
+@media (max-width: 520px) and (pointer: coarse) { .cnav > #setPrev, .cnav > #setNext { display: none; } }
 </style>
 </head>
 <body>
@@ -1031,6 +1037,30 @@ $("setupList").addEventListener("click", e => {
   const b = e.target.closest(".sitem"); if (!b) return;
   selectSetup(allList().findIndex(s => s.symbol === b.dataset.sym));
 });
+// Touch: a swipe left on the chart side gives the next stock, right the one before (the list is hidden on phones).
+// Mostly sideways and quick, from anywhere on it (a drag is never a tap on a button) but a form field or something
+// that scrolls sideways (a wide table). Only the stock changes: the tab shown (Chart, PE & EPS, ...) stays.
+{
+  let sw = null;
+  const scrollsX = el => { for (; el && el.id !== "setupChart"; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) return true; return false; };
+  $("setupChart").addEventListener("touchstart", e => {
+    sw = e.touches.length === 1 && !e.target.closest("input, select, textarea") && !scrollsX(e.target)
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+  }, { passive: true });
+  $("setupChart").addEventListener("touchend", e => {
+    if (!sw || !onList()) return;
+    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, quick = Date.now() - sw.t < 700;
+    sw = null;
+    if (!quick || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const i = selIndex(), j = i + (dx < 0 ? 1 : -1);
+    if (j < 0 || j >= allList().length) return;
+    selectSetup(j);
+    const el = $("setupChart");
+    el.classList.remove("slide-l", "slide-r"); void el.offsetWidth;  // restart the animation
+    el.classList.add(dx < 0 ? "slide-l" : "slide-r");
+  }, { passive: true });
+  $("setupChart").addEventListener("animationend", e => e.currentTarget.classList.remove("slide-l", "slide-r"));
+}
 document.addEventListener("keydown", e => {
   if (!onList() || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, select, textarea")) return;
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;

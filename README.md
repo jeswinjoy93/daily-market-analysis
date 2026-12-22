@@ -133,8 +133,10 @@ daily scans that also pass that scan's filters, **each listed once**:
   during market hours, like the chart's EMA line). Trendvue's own `above_ema_50` flag is used only if a stock has no bars.
 
 Laid out like Trendvue's watchlist, filling the window: on screens wider than 720px the page itself doesn't scroll. The stock
-list and the notes scroll inside the card, and the chart is sized to the room left. Narrower, the list (about 4 stocks high,
-scrolling) stacks above the chart and the page scrolls. The top bar says which session's scans these are.
+list and the notes scroll inside the card, and the chart is sized to the room left. Narrower (phones), there's no list: swipe the
+stock's card left for the next stock and right for the one before (or ‹ › on a narrow desktop window; on touch phones
+the header shows just the position, 3 / 47). A swipe changes only the stock: the tab shown (Chart, Notes, PE & EPS,
+Fundamentals) and the chart's settings stay. The page scrolls. The same goes for the Fundamental setups page. The top bar says which session's scans these are.
 
 - **Left:** the stocks in one scrolling list, newest in the setups first (stocks of the same age in Tight Consolidation's order,
   tightest first, then the other breakouts, longest base first). Each row is one line: the symbol, its chip and its **age** in the setups, then its
