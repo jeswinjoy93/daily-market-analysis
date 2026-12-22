@@ -21,6 +21,7 @@
   --vol-hv: #2457d6; --vol-up: #1a9a4b; --vol-down: #d63b3b; --vol-dry: #f08c00; --vol-rest: #a3a29b;
   --base-fill: #006300;  /* Base Breakout: base shading */
   --strong-bg: #1f7a3a;  /* white text 5.6:1 */
+  --pe-line: #2a78d6; --eps-fill: #1baf7a;  /* Fundamental setups: PE line, TTM EPS area */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -35,6 +36,7 @@
     --base: #2ee66b; --base-fill: #0ca30c;
     --vol-hv: #4d8bff; --vol-up: #2fbf65; --vol-down: #f05454; --vol-dry: #ff9f1a; --vol-rest: #5a5954;
     --strong-bg: #118a11;
+    --pe-line: #3987e5; --eps-fill: #199e70;
   }
 }
 * { box-sizing: border-box; }
@@ -228,6 +230,10 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 .chart .tag rect { fill: var(--ink); }
 .chart .xh { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
 .chempty { color: var(--muted); padding: 60px 0; text-align: center; }
+.chart text.plabel { font-size: 11.5px; font-weight: 650; fill: var(--ink-2); }
+.chart .dot { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+.clegend .sw.eps { width: 10px; height: 9px; border-radius: 2px; vertical-align: -1px; background: var(--eps-fill); opacity: .45; }
+.clegend .sw.med { width: 15px; background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); opacity: 1; }
 
 /* Triage notes (triage.py): in place of the chart (Chart | Notes); a summary band, then the story and the numbers */
 .snotes { min-width: 0; font-size: 13.5px; color: var(--ink-2); display: flex; flex-direction: column; gap: 16px; }
@@ -317,7 +323,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 .bottomnav { display: none; }
 @media (max-width: 520px) {
   .tabs, .export > #exportBtn, .tbsub { display: none; }
-  .bottomnav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  .bottomnav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
     background: var(--surface); border-top: 1px solid var(--border); padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
   .bottomnav button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px;
     justify-content: center; font-size: 11.5px; color: var(--ink-2); padding: 0 2px; white-space: nowrap; }
@@ -339,6 +345,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
     <nav class="tabs" id="pageSeg" aria-label="Pages">
       <button data-page="breadth" title="Sector and industry breadth: % of stocks near their 52-week high">Breadth</button>
       <button data-page="setups" title="India: stocks in Trendvue's High Tight Flag, Near All-Time High or Top Movers scans that are also in Tight Consolidation, and Base Breakouts from a base of over 62 days; all closing above EMA 50, with charts">Technical setups <span class="badge" id="setupsBadge" hidden></span></button>
+      <button data-page="fundamentals" title="India: NSE stocks over ₹1,000 cr whose latest quarter grew both EPS and revenue more than 20% year on year (TradingView screener), with price and PE vs EPS charts">Fundamental setups <span class="badge" id="fundBadge" hidden></span></button>
     </nav>
     <div class="seg" id="marketSeg" role="group" aria-label="Market" hidden></div>
     <span class="tbsub" id="tbSub"></span>
@@ -383,7 +390,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
     <section class="card setups">
       <aside class="slist" aria-label="Setup stocks">
         <div class="slbody" id="setupList" role="listbox" aria-label="Setup stocks"></div>
-        <div class="slfoot"><kbd>↑</kbd> <kbd>↓</kbd> stock · <kbd>N</kbd> notes</div>
+        <div class="slfoot" id="slfoot"></div>
       </aside>
       <div class="schart" id="setupChart"></div>
     </section>
@@ -391,7 +398,8 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 </div>
 <nav class="bottomnav" id="bottomNav" aria-label="Pages">
   <button data-page="breadth"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 18V11M9 18V6M14 18V9M19 18V4"></path></svg>Breadth</button>
-  <button data-page="setups"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16l5-6 4 3 7-8"></path></svg>Technical setups</button>
+  <button data-page="setups"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16l5-6 4 3 7-8"></path></svg>Technical</button>
+  <button data-page="fundamentals"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h14M6 18v-5M11 18V8M16 18V4"></path></svg>Fundamental</button>
   <button id="exportBtn2" aria-haspopup="true" aria-controls="exportMenu"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M11 3v11M6.5 9.5 11 14l4.5-4.5M4 18h14"></path></svg>Export</button>
 </nav>
 <div id="status" role="status" aria-live="polite"></div>
@@ -447,22 +455,25 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { 
 // Remembered choices: the % (metric), the page (Breadth | Setups; #setups in the URL opens Setups), the market,
 // each table's tab, the rotation map's level.
 { const m = store.get("metric"); if (METRICS.some(x => x[0] === m)) state.metric = m; }
-{ const p = store.get("page"); if (p === "breadth" || p === "setups") state.page = p; }
-if (location.hash === "#setups") state.page = "setups";
+// The Technical and Fundamental setups pages share one card (list and chart): cur() is the one shown.
+const LIST_PAGES = ["setups", "fundamentals"], onList = () => LIST_PAGES.includes(state.page);
+{ const p = store.get("page"); if (p === "breadth" || LIST_PAGES.includes(p)) state.page = p; }
+if (LIST_PAGES.includes(location.hash.slice(1))) state.page = location.hash.slice(1);
 { const m = store.get("market"); if (m) state.market = m; }
 try { const t = JSON.parse(store.get("tabs") || "null");
   for (const k of ["sector", "industry"]) if (["strong", "gaining", "all"].includes(t?.[k])) state.tab[k] = t[k]; } catch (e) {}
 { const r = store.get("rot"); if (r === "sector" || r === "industry") state.rot = r; }
 
 function renderView() {
-  const setupsPage = state.page === "setups";
+  const setupsPage = onList();
   document.body.classList.toggle("setups-page", setupsPage);  // fixed-height layout (CSS)
   document.querySelectorAll("#pageSeg button, #bottomNav [data-page]").forEach(b => b.setAttribute("aria-pressed", b.dataset.page === state.page));
   $("viewBreadth").hidden = $("pageHead").hidden = setupsPage;
   $("viewSetups").hidden = !setupsPage;
   $("marketSeg").hidden = setupsPage || state.markets.length < 2;
-  // the Setups scans are India's: no Setups tab while the Breadth page shows another market (its space is kept)
-  document.querySelector('#pageSeg [data-page="setups"]').classList.toggle("ghost", !setupsPage && state.market !== "in");
+  // the setups are India's: no setups tabs while the Breadth page shows another market (their space is kept)
+  for (const p of LIST_PAGES) document.querySelector(`#pageSeg [data-page="${p}"]`).classList.toggle("ghost", !setupsPage && state.market !== "in");
+  $("slfoot").innerHTML = `<kbd>↑</kbd> <kbd>↓</kbd> stock · ` + (state.page === "fundamentals" ? `<kbd>P</kbd> PE &amp; EPS` : `<kbd>N</kbd> notes`);
   document.querySelectorAll("#levelSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.level === state.level));
   $("groups").dataset.level = state.level;
   closeMenu();
@@ -471,10 +482,14 @@ function renderView() {
 function setPage(p) {
   if (!p || p === state.page) return;
   state.page = p; store.set("page", p);
-  history.replaceState(null, "", p === "setups" ? "#setups" : location.pathname + location.search);
+  history.replaceState(null, "", LIST_PAGES.includes(p) ? "#" + p : location.pathname + location.search);
   renderView();
-  if (p === "setups") {
-    if (!setups.data) loadSetups().catch(setupsFailed);
+  if (onList()) {
+    const m = cur();
+    if (!m.data) {
+      $("setupList").innerHTML = `<div class="empty" style="padding:8px">Loading…</div>`; $("setupChart").innerHTML = "";
+      (p === "setups" ? loadSetups() : loadFund()).catch(setupsFailed);
+    }
     else { renderSetups(); if (setups.strongMetric !== state.metric) loadStrongSectors().then(renderSetupChart); }
   }
   else if (state.data) render();
@@ -484,8 +499,14 @@ $("levelSeg").addEventListener("click", e => { const l = e.target.dataset.level;
 
 // The top bar: the Setups count, the page's subtitle (Setups), and LIVE with the time of the last fetch
 function renderTopbar() {
-  const n = setups.data?.stocks?.length;
+  const n = setups.data?.stocks?.length, nf = fund.data?.stocks?.length;
   $("setupsBadge").hidden = !n; $("setupsBadge").textContent = n || "";
+  $("fundBadge").hidden = !nf; $("fundBadge").textContent = nf || "";
+  if (state.page === "fundamentals") {  // after the close only: never live
+    $("livePill").innerHTML = "";
+    $("tbSub").innerHTML = fund.data?.date ? `India · <span title="${esc(fundText())}">${esc(fmtDate(fund.data.date))}</span>` : "";
+    return;
+  }
   const setupsPage = state.page === "setups", d = setupsPage ? setups.data : state.data;
   let tip = "";
   if (setupsPage) tip = "Prices and the last bar are intraday. The scans themselves are from the close of the date shown.";
@@ -510,8 +531,9 @@ async function load() {
   state.data = window.STATIC_SITE ? await loadStatic() : await fetch("/api/compare?" + new URLSearchParams(
     { market: state.market, metric: state.metric, ...(state.date ? { date: state.date } : {}) })).then(r => r.json());
   render();
-  // India: the Setups count (top bar, summary tile) comes with the setups, loaded once in the background
+  // India: the setups counts (top bar, summary tiles) come with the setups, loaded once in the background
   if (state.market === "in" && !setups.data && !setups.loading) loadSetups().catch(() => {});
+  if (state.market === "in" && !fund.data && !fund.loading) loadFund().catch(() => {});
 }
 
 // India | US switch: shown when more than one market is available; remembered like the % choice.
@@ -564,7 +586,7 @@ const gaining = kind => rankable(groupsOf(kind)).filter(r => r.change > 0).sort(
 const tabRows = kind => state.tab[kind] === "strong" ? strongest(kind) : state.tab[kind] === "gaining" ? gaining(kind) : sortRows(kind, groupsOf(kind));
 
 function render() {
-  if (state.page === "setups") return;  // the breadth data still loads, for switching back
+  if (onList()) return;  // the breadth data still loads, for switching back
   const d = state.data;
   renderTopbar();
   if (!d.date) {
@@ -600,6 +622,12 @@ function renderKpis() {
     tiles.push(`<div class="card kpi"><div class="kl">Technical setups</div>
       <div class="kbig">${all.length}${fresh ? ` <span class="newpill">${fresh} new</span>` : ""}</div>
       <div><button class="linkbtn" data-page="setups">Open technical setups →</button></div></div>`);
+  }
+  if (state.market === "in" && fund.data?.stocks) {
+    const all = fund.data.stocks, fresh = all.filter(s => s.new).length;
+    tiles.push(`<div class="card kpi"><div class="kl" title="${esc(fundText())}">Fundamental setups</div>
+      <div class="kbig">${all.length}${fresh ? ` <span class="newpill">${fresh} new</span>` : ""}</div>
+      <div><button class="linkbtn" data-page="fundamentals">Open fundamental setups →</button></div></div>`);
   }
   $("kpis").innerHTML = tiles.join("");
 }
@@ -735,9 +763,11 @@ const EXPORTS = {
   all: ["All sectors", "Every sector, with a section per industry"],
 };
 function buildTradingViewList(kind) {
-  if (kind === "setups") {  // one section: every setup stock once, in the page's order
-    const syms = allList().map(st => `${st.exchange || "NSE"}:${st.symbol.replace(/[^A-Za-z0-9]/g, "_")}`);
-    return { text: [`###${tvName(exportName()).toUpperCase()} (${syms.length})`, ...syms].join(","), count: syms.length, sections: 1 };
+  if (LIST_PAGES.includes(kind)) {  // one section: every stock of the page once, in its order
+    const m = kind === "setups" ? setups : fund;
+    const syms = allList(m).map(st => `${st.exchange || "NSE"}:${st.symbol.replace(/[^A-Za-z0-9]/g, "_")}`);
+    const name = kind === "setups" ? exportName() : "Fundamental setups";
+    return { text: [`###${tvName(name).toUpperCase()} (${syms.length})`, ...syms].join(","), count: syms.length, sections: 1 };
   }
   const d = state.data, ts = d.top_stocks || {};
   // All: every sector (header) followed by its industries' stocks — a sector's stocks are its industries' stocks, so
@@ -772,7 +802,7 @@ async function copyText(text) {
   const ok = document.execCommand("copy"); ta.remove(); return ok;
 }
 async function exportList(kind, how) {
-  if (kind === "setups" ? !setups.data?.date : !state.data?.date) return;
+  if (kind === "setups" ? !setups.data?.date : kind === "fundamentals" ? !fund.data?.date : !state.data?.date) return;
   const { text, count, sections } = buildTradingViewList(kind);
   if (!count) return setStatus("No stocks to export for this session.");
   if (how === "copy") return setStatus((await copyText(text))
@@ -782,6 +812,7 @@ async function exportList(kind, how) {
     href: URL.createObjectURL(new Blob([text], { type: "text/plain" })),
     download: kind === "setups"
       ? `Market Analysis India ${setups.data.date} ${exportName().replace(" - ", " with ")}.txt`
+      : kind === "fundamentals" ? `Market Analysis India ${fund.data.date} Fundamental setups.txt`
       : `Market Analysis ${state.data.market_name || "India"} ${state.data.date} ${kind === "all" ? "All" : "Strong"} within ${pctLabel()}.txt`,
   });
   a.click(); URL.revokeObjectURL(a.href);
@@ -789,6 +820,7 @@ async function exportList(kind, how) {
 }
 function openMenu() {
   const rows = state.page === "setups" ? [["setups", `Technical setups (${allList().length})`, "Every setup stock, newest first"]]
+    : state.page === "fundamentals" ? [["fundamentals", `Fundamental setups (${allList().length})`, "Every listed stock, latest results first"]]
     : Object.entries(EXPORTS).map(([k, [t, s]]) => [k, t, s]);
   $("exportMenu").innerHTML = rows.map(([k, t, s]) => `<div class="mrow"><div><b>${esc(t)}</b><span>${esc(s)}</span></div>` +
     `<button data-export="${k}" data-how="copy">Copy</button><button data-export="${k}" data-how="txt" title="Download a .txt file for TradingView: watchlist menu → Import list…">↓ .txt</button></div>`).join("");
@@ -806,8 +838,17 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu();
 // Trendvue's watchlist; the chart header names the scans it's in. ↑/↓ (or ‹ ›) flip through the list.
 const RANGES = { daily: { "1M": 22, "3M": 66, "6M": 132, "1Y": 252 }, weekly: { "6M": 26, "1Y": 52, "3Y": 156, "5Y": 260 } };
 const EMAS = [["ema20", "EMA 20"], ["ema50", "EMA 50"], ["ema200", "EMA 200"]];
+// freq and range are the price chart's timeframe and range, shared by both list pages
 const setups = { data: null, loading: false, strong: new Map(), strongMetric: null, sel: null, freq: "daily", range: { daily: "1Y", weekly: "5Y" },
   chart: null, panel: "chart" };
+// Fundamental setups (fundamentals.py): the list comes in one file, each stock's charts in its own, loaded when shown
+const PE_RANGES = { "3Y": 3, "5Y": 5, "10Y": 10 };  // years of PE and TTM EPS (screener.in's, up to 10)
+const fund = { data: null, loading: false, sel: null, panel: "chart", charts: new Map(), pending: new Map(), peRange: "3Y" };
+if (store.get("fundPanel") === "pe") fund.panel = "pe";
+if (store.get("peRange") in PE_RANGES) fund.peRange = store.get("peRange");
+const cur = () => state.page === "fundamentals" ? fund : setups;
+// the stock's chart record: { daily, weekly, hv[, val] }; for Fundamental setups undefined until loaded, null if not fetched
+const chartOf = st => cur() === fund ? fund.charts.get(st.symbol) : (setups.data?.charts || {})[st.symbol];
 if (store.get("setupPanel") === "notes") setups.panel = "notes";
 // "Tight Consolidation and above EMA 50": the filters every setup stock passes (setups stored before each setup
 // listed its own filters)
@@ -829,7 +870,9 @@ const exportName = () => setupGroups().length > 1 ? "Technical setups" : `Techni
 const scansOf = sym => (setups.data?.setups || []).filter(su => su.symbols.includes(sym));
 // Each stock once, newest in the setups first (fewest sessions; ties keep the stored order, tightest first):
 // what the list shows and ↑ ↓ / ‹ › flip through
-const allList = () => [...(setups.data?.stocks || [])].sort((a, b) => (a.age ?? Infinity) - (b.age ?? Infinity));
+// (Fundamental setups: as stored, latest results first)
+const allList = (m = cur()) => m === fund ? (fund.data?.stocks || [])
+  : [...(setups.data?.stocks || [])].sort((a, b) => (a.age ?? Infinity) - (b.age ?? Infinity));
 const ageText = st => st.age == null ? "" : st.age === 1 ? "New" : `${st.age}d`;
 const ageTip = st => st.age == null ? "" : st.age === 1 ? `New in the setups (${fmtDate(st.since)})`
   : `In the setups for ${st.age} sessions, since ${fmtDate(st.since)}`;
@@ -875,16 +918,7 @@ async function loadSetups() {
         });
     if (d.error) throw new Error(d.error);
     await strongDone;
-    // Price and 1D/1W/1M from the chart's own daily bars, so the list, the stats and the chart agree: after the close
-    // Trendvue's scan rows can show the previous session's close and move while the bars already have today's.
-    for (const st of d.stocks || []) {
-      const b = d.charts?.[st.symbol]?.daily || [], n = b.length, close = k => b[n - 1 - k]?.[4];
-      if (!close(0)) continue;
-      const move = k => close(k) ? (close(0) / close(k) - 1) * 100 : null;
-      const hi52 = Math.max(...b.slice(-252).map(x => x[2]).filter(v => v > 0));
-      Object.assign(st, { close: close(0), change_1d: move(1), change_1w: move(5), change_1m: move(21),
-                          from_high: hi52 > 0 ? (close(0) / hi52 - 1) * 100 : null });
-    }
+    for (const st of d.stocks || []) applyBars(st, d.charts?.[st.symbol]?.daily);
     setups.data = d;
     const syms = allList().map(s => s.symbol);
     if (!syms.includes(setups.sel)) setups.sel = syms[0] ?? null;
@@ -892,27 +926,71 @@ async function loadSetups() {
   if (state.page === "setups") renderSetups();
   else { renderTopbar(); if (state.data?.date) renderKpis(); }
 }
+// Price and 1D/1W/1M from the chart's own daily bars, so the list, the stats and the chart agree: after the close
+// Trendvue's scan rows can show the previous session's close and move while the bars already have today's.
+function applyBars(st, b) {
+  b = b || []; const n = b.length, close = k => b[n - 1 - k]?.[4];
+  if (!close(0)) return;
+  const move = k => close(k) ? (close(0) / close(k) - 1) * 100 : null;
+  const hi52 = Math.max(...b.slice(-252).map(x => x[2]).filter(v => v > 0));
+  Object.assign(st, { close: close(0), change_1d: move(1), change_1w: move(5), change_1m: move(21),
+                      from_high: hi52 > 0 ? (close(0) / hi52 - 1) * 100 : null });
+}
+async function loadFund() {
+  fund.loading = true;
+  try {
+    const strongDone = setups.strongMetric === state.metric ? null : loadStrongSectors();
+    const d = window.STATIC_SITE
+      ? await fetch("data/fundamentals.json", { cache: "no-store" }).then(r => r.ok ? r.json() : { date: null, stocks: [] })
+      : await fetch("/api/fundamentals").then(r => {
+          if (r.status === 404) throw new Error("the server doesn't know /api/fundamentals yet — restart it (python3 server.py)");
+          return r.json();
+        });
+    if (d.error) throw new Error(d.error);
+    await strongDone;
+    if (fund.data?.fetched_at !== d.fetched_at) fund.charts.clear();
+    fund.data = d;
+    if (!d.stocks.some(s => s.symbol === fund.sel)) fund.sel = d.stocks[0]?.symbol ?? null;
+  } finally { fund.loading = false; }
+  if (state.page === "fundamentals") renderSetups();
+  else { renderTopbar(); if (state.data?.date) renderKpis(); }
+}
+// A Fundamental setups stock's charts (cached): from the server (which fetches them if they aren't stored yet) or, on
+// the static site, its file (null if its charts aren't fetched yet)
+function fundChart(sym) {
+  if (fund.charts.has(sym)) return Promise.resolve(fund.charts.get(sym));
+  if (!fund.pending.has(sym)) {
+    const st = (fund.data?.stocks || []).find(s => s.symbol === sym);
+    const p = window.STATIC_SITE
+      ? (st?.chart ? fetch(`data/fundamentals/${sym.replace(/[^A-Za-z0-9]/g, "_")}.json`, { cache: "no-cache" }).then(r => r.ok ? r.json() : null) : Promise.resolve(null))
+      : fetch("/api/fundamentals/chart?symbol=" + encodeURIComponent(sym)).then(r => r.json()).then(j => { if (j.error) throw new Error(j.error); return j; });
+    fund.pending.set(sym, p.then(c => { fund.charts.set(sym, c); if (c && st) applyBars(st, c.daily); return c; })
+      .finally(() => fund.pending.delete(sym)));
+  }
+  return fund.pending.get(sym);
+}
 function setupsFailed(e) {
-  if (state.page !== "setups") return;
-  $("setupList").innerHTML = `<div class="empty" style="padding:8px">Could not load the setups: ${esc(e.message)}</div>`;
+  if (!onList()) return;
+  $("setupList").innerHTML = `<div class="empty" style="padding:8px">Could not load the ${state.page === "setups" ? "setups" : "screen"}: ${esc(e.message)}</div>`;
   $("setupChart").innerHTML = "";
 }
 
-const selIndex = () => allList().findIndex(s => s.symbol === setups.sel);
+const selIndex = () => allList().findIndex(s => s.symbol === cur().sel);
 function selectSetup(i) {
   const list = allList();
-  if (i < 0 || i >= list.length || list[i].symbol === setups.sel) return;
-  setups.sel = list[i].symbol;
+  if (i < 0 || i >= list.length || list[i].symbol === cur().sel) return;
+  cur().sel = list[i].symbol;
   renderSetupList(); renderSetupChart();
   document.querySelector(`.sitem[aria-selected="true"]`)?.scrollIntoView({ block: "nearest" });
 }
 
-function renderSetups() {
-  const d = setups.data;
+function renderSetups() {  // the list page shown (Technical or Fundamental setups)
+  const d = cur().data;
   $("notice").innerHTML = "";
   renderTopbar();
   if (!d?.date) {
-    $("setupList").innerHTML = `<div class="empty" style="padding:8px">No scans stored yet — they appear after the next update.</div>`;
+    $("setupList").innerHTML = `<div class="empty" style="padding:8px">${state.page === "setups" ? "No scans stored yet — they appear after the next update."
+      : "No screen stored yet — it's fetched after India's close, once the day's final data is in."}</div>`;
     $("setupChart").innerHTML = "";
     return;
   }
@@ -920,21 +998,25 @@ function renderSetups() {
 }
 
 function renderSetupList() {
-  const d = setups.data, list = allList();
+  const m = cur(), d = m.data, list = allList(), isFund = m === fund;
   $("setupList").innerHTML = list.length ? list.map(st => {
-    return `<button class="sitem" role="option" data-sym="${esc(st.symbol)}" aria-selected="${st.symbol === setups.sel}" title="${esc(st.company || "")}">
+    // Fundamental setups: NEW (not listed the session before), else the date of its latest results
+    const age = isFund ? (st.new ? `<span class="age new" title="${esc(newTip)}">New</span>`
+        : `<span class="age" title="${esc(resultsTip(st))}">${esc(shortDate(st.results))}</span>`)
+      : `<span class="age${st.age === 1 ? " new" : ""}" title="${esc(ageTip(st))}">${ageText(st)}</span>`;
+    return `<button class="sitem" role="option" data-sym="${esc(st.symbol)}" aria-selected="${st.symbol === m.sel}" title="${esc(st.company || "")}">
       <span class="nm"><span class="sym">${esc(st.symbol)}</span>${nseChip(st, d.circuits_as_of, true)}</span>
-      <span class="age${st.age === 1 ? " new" : ""}" title="${esc(ageTip(st))}">${ageText(st)}</span>
+      ${age}
       <span class="sr delta ${cls(r1(st.change_1d))}">${fmtPct(st.change_1d)}</span>
     </button>`; }).join("")
-    : `<div class="empty" style="padding:8px">No setup stock passes its filters for this session.</div>`;
+    : `<div class="empty" style="padding:8px">${isFund ? "No stock passes the screen." : "No setup stock passes its filters for this session."}</div>`;
 }
 $("setupList").addEventListener("click", e => {
   const b = e.target.closest(".sitem"); if (!b) return;
   selectSetup(allList().findIndex(s => s.symbol === b.dataset.sym));
 });
 document.addEventListener("keydown", e => {
-  if (state.page !== "setups" || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, select, textarea")) return;
+  if (!onList() || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, select, textarea")) return;
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   e.preventDefault();
   selectSetup(selIndex() + (e.key === "ArrowDown" ? 1 : -1));
@@ -952,28 +1034,54 @@ const scanTag = st => su => {
     ? ` (pivot ₹${fmtP(st.pivot_price)}${st.pivot_date ? ` on ${fmtDate(st.pivot_date)}` : ""})` : "");
   return `<span title="${esc(tip)}">${esc(scanLabel(st, su))}</span>`;
 };
-// The stock's header (name and price; sector, industry and scans), then the chart's legend and controls, or the notes
+// Fundamental setups: why a stock is listed (the screen's numbers, TradingView's), as tags in the chart header
+const newTip = "New: not in the list in the session before";
+const qtr = st => st.quarter_end ? new Date(st.quarter_end + "T00:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "the latest quarter";
+const resultsTip = st => [st.results ? `Results on ${fmtDate(st.results)} (quarter to ${qtr(st)})` : "",
+  st.next_results ? `next expected around ${fmtDate(st.next_results)}` : ""].filter(Boolean).join("; ");
+function fundText() {
+  const c = fund.data?.criteria || { min_mcap_cr: 1000, min_eps_yoy: 20, min_rev_yoy: 20 }, x = fund.data?.excluded || [];
+  return `NSE stocks with market cap over ₹${c.min_mcap_cr.toLocaleString("en-IN")} cr whose latest quarter's EPS grew more than ` +
+    `${c.min_eps_yoy}% and revenue more than ${c.min_rev_yoy}% year on year (TradingView's screener), fetched after the close` +
+    (x.length ? `. REIT and InvIT units left out: ${x.join(", ")}` : "");
+}
+const fundTags = st => [
+  [`EPS ${fmtPct(st.eps_yoy)} YoY`, `Diluted EPS ₹${fmtP(st.eps_q)} in the quarter to ${qtr(st)}: ${fmtPct(st.eps_yoy)} on the same quarter a year earlier`],
+  [`Revenue ${fmtPct(st.rev_yoy)} YoY`, `Revenue ${st.rev_q != null ? `₹${st.rev_q.toLocaleString("en-IN")} cr ` : ""}in the quarter to ${qtr(st)}: ${fmtPct(st.rev_yoy)} on the same quarter a year earlier`],
+  st.pe != null ? [`PE ${st.pe.toFixed(1)}`, `Price ÷ trailing-12-month diluted EPS (₹${fmtP(st.eps_ttm)}), TradingView's`] : null,
+  st.results ? [`Results ${shortDate(st.results)}`, resultsTip(st)] : null].filter(Boolean);
+// The stock's header (name and price; sector, industry, and its scans or screen numbers), then the chart's legend and
+// controls, the notes (Technical) or the PE & EPS chart (Fundamental)
 function renderSetupChart() {
-  const el = $("setupChart"), list = allList(), i = selIndex(), st = list[i];
+  const el = $("setupChart"), list = allList(), i = selIndex(), st = list[i], isFund = cur() === fund;
   if (!st) { el.innerHTML = `<div class="chempty">Nothing to chart.</div>`; setups.chart = null; return; }
-  const t = setups.data?.triage, rec = t?.stocks?.[st.symbol], hasNotes = !!t, notes = hasNotes && setups.panel === "notes";
+  const t = isFund ? null : setups.data?.triage, rec = t?.stocks?.[st.symbol];
+  const panels = isFund ? [["chart", "Chart"], ["pe", "PE & EPS"]] : t ? [["chart", "Chart"], ["notes", "Notes"]] : null;
+  const second = isFund ? fund.panel === "pe" : !!t && setups.panel === "notes", notes = second && !isFund;
   const tvSym = `${st.exchange || "NSE"}:${st.symbol.replace(/[^A-Za-z0-9]/g, "_")}`;
   const fh = st.from_high;
   const meta = [st.mcap != null ? `₹${Math.round(st.mcap).toLocaleString("en-IN")} cr` : "",
     fh == null ? "" : fh >= -0.05 ? "at its 52W high" : `${(-fh).toFixed(1)}% below 52W high`].filter(Boolean).join(" · ");
+  const scr = isFund ? (chartOf(st)?.val?.url || `https://www.screener.in/company/${encodeURIComponent(st.symbol)}/`) : notes ? rec?.screener_url : null;
   const tags = [st.industry ? `${sectorTag(st.sector)}<span class="sep">›</span><span class="ind">${esc(st.industry)}</span><span class="gap"></span>` : "",
-    ...scansOf(st.symbol).map(scanTag(st)),
-    notes && rec?.screener_url && safeUrl(rec.screener_url) ? `<a class="ext" href="${esc(rec.screener_url)}" target="_blank" rel="noopener">Screener ↗</a>` : ""].join("");
+    ...(isFund ? fundTags(st).map(([text, tip]) => `<span title="${esc(tip)}">${esc(text)}</span>`) : scansOf(st.symbol).map(scanTag(st))),
+    scr && safeUrl(scr) ? `<a class="ext" href="${esc(scr)}" target="_blank" rel="noopener">Screener ↗</a>` : ""].join("");
+  const isNew = isFund ? st.new : st.age === 1, key = isFund ? "P" : "N";
+  const panelTip = p => p === "chart" ? "Price chart" : p === "pe" ? "PE and trailing-12-month EPS over 3, 5 or 10 years, from screener.in"
+    : `Triage notes${rec?.date ? ` of ${fmtDate(rec.date)}` : ""}: what's driving the stock, its sector and industry, results, ownership, earnings quality`;
   el.innerHTML = `<div class="chd">
-      <div class="id"><a class="csym" href="https://trendvue.in/stocks/${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener" title="Open on Trendvue">${esc(st.symbol)}</a>${nseChip(st, setups.data.circuits_as_of)}
-        ${st.age === 1 ? `<span class="newb" title="${esc(ageTip(st))}">NEW</span>` : ""}<span class="co">${esc(st.company || "")}</span>
+      <div class="id"><a class="csym" href="https://trendvue.in/stocks/${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener" title="Open on Trendvue">${esc(st.symbol)}</a>${nseChip(st, cur().data.circuits_as_of)}
+        ${isNew ? `<span class="newb" title="${esc(isFund ? newTip : ageTip(st))}">NEW</span>` : ""}<span class="co">${esc(st.company || "")}</span>
         <span class="px">₹${fmtP(st.close)}</span><span class="delta ${cls(r1(st.change_1d))}">${fmtPct(st.change_1d)}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</div>
-      <div class="cnav">${hasNotes ? `<div class="seg" id="panelSeg" role="group" aria-label="Show">${[["chart", "Chart"], ["notes", "Notes"]].map(([p, label]) =>
-          `<button data-panel="${p}" aria-pressed="${(p === "notes") === notes}" title="${p === "notes" ? `Triage notes${rec?.date ? ` of ${fmtDate(rec.date)}` : ""}: what's driving the stock, its sector and industry, results, ownership, earnings quality` : "Price chart"} (N)">${label}</button>`).join("")}</div>` : ""}
+      <div class="cnav">${panels ? `<div class="seg" id="panelSeg" role="group" aria-label="Show">${panels.map(([p, label]) =>
+          `<button data-panel="${p}" aria-pressed="${(p !== "chart") === second}" title="${esc(panelTip(p))} (${key})">${esc(label)}</button>`).join("")}</div>` : ""}
         <button id="setPrev" aria-label="Previous stock (↑)" title="Previous stock (↑)" ${i <= 0 ? "disabled" : ""}>‹</button>${i + 1} / ${list.length}<button id="setNext" aria-label="Next stock (↓)" title="Next stock (↓)" ${i >= list.length - 1 ? "disabled" : ""}>›</button></div>
     </div>
     <div class="ctags">${tags}</div>
-    ${notes ? `<div class="snotes" id="setupNotes"></div>` : `<div class="ctools"><div class="clegend" id="clegend"></div>
+    ${notes ? `<div class="snotes" id="setupNotes"></div>` : second ? `<div class="ctools"><div class="clegend" id="clegend"></div>
+      <div class="ctrl"><div class="seg" id="peRangeSeg" role="group" aria-label="PE range">${Object.keys(PE_RANGES).map(r =>
+          `<button data-pe="${r}" aria-pressed="${r === fund.peRange}">${r}</button>`).join("")}</div></div></div>
+    <div class="chart" id="pechart"></div>` : `<div class="ctools"><div class="clegend" id="clegend"></div>
       <div class="ctrl"><div class="seg" id="freqSeg" role="group" aria-label="Timeframe">${Object.keys(RANGES).map(f =>
           `<button data-freq="${f}" aria-pressed="${f === setups.freq}">${f === "daily" ? "Daily" : "Weekly"}</button>`).join("")}</div>
         <div class="seg" id="rangeSeg" role="group" aria-label="Range">${Object.keys(RANGES[setups.freq]).map(r =>
@@ -983,19 +1091,40 @@ function renderSetupChart() {
     <div class="chart" id="chart"></div>`}`;
   $("setPrev").onclick = () => selectSetup(i - 1);
   $("setNext").onclick = () => selectSetup(i + 1);
-  if (hasNotes) $("panelSeg").onclick = e => { const p = e.target.dataset.panel; if (p) setPanel(p); };
+  if (panels) $("panelSeg").onclick = e => { const p = e.target.dataset.panel; if (p) setPanel(p); };
   if (notes) return renderNotes(st);
-  $("freqSeg").onclick = e => { const f = e.target.dataset.freq; if (f && f !== setups.freq) { setups.freq = f; saveChartPrefs(); renderSetupChart(); } };
-  $("rangeSeg").onclick = e => { const r = e.target.dataset.range; if (r) { setups.range[setups.freq] = r; saveChartPrefs(); renderSetupChart(); } };
-  $("chartPng").onclick = () => downloadChartPng().catch(e => setStatus(`Could not make the image: ${e.message}`));
-  drawChart();
+  if (second) $("peRangeSeg").onclick = e => { const r = e.target.dataset.pe; if (r && r !== fund.peRange) { fund.peRange = r; store.set("peRange", r); renderSetupChart(); } };
+  else {
+    $("freqSeg").onclick = e => { const f = e.target.dataset.freq; if (f && f !== setups.freq) { setups.freq = f; saveChartPrefs(); renderSetupChart(); } };
+    $("rangeSeg").onclick = e => { const r = e.target.dataset.range; if (r) { setups.range[setups.freq] = r; saveChartPrefs(); renderSetupChart(); } };
+    $("chartPng").onclick = () => downloadChartPng().catch(e => setStatus(`Could not make the image: ${e.message}`));
+  }
+  if (isFund) {  // its charts come in their own file: load them (then draw), and the neighbours' for ↑ ↓
+    const box = $(second ? "pechart" : "chart"), c = chartOf(st);
+    if (c === undefined) {
+      box.innerHTML = `<div class="chempty">Loading ${esc(st.symbol)}'s charts…</div>`;
+      fundChart(st.symbol).then(() => { if (cur() === fund && fund.sel === st.symbol) renderSetupChart(); })
+        .catch(e => { if (cur() === fund && fund.sel === st.symbol && box.isConnected) box.innerHTML = `<div class="chempty">Could not load the charts: ${esc(e.message)}</div>`; });
+      return;
+    }
+    for (const k of [i + 1, i - 1]) if (list[k]) fundChart(list[k].symbol).catch(() => {});
+    if (c === null) { box.innerHTML = `<div class="chempty">${esc(st.symbol)}'s charts aren't fetched yet: after the close they're filled in over a few runs.</div>`; return; }
+  }
+  second ? drawPe() : drawChart();
 }
-// Chart | Notes: one at a time, at the full width of the area; remembered, and N switches between them.
+// Chart | Notes (Technical) or Chart | PE & EPS (Fundamental): one at a time, at the full width of the area; remembered,
+// and N (P) switches between them.
 function setPanel(p) {
-  if (p === setups.panel) return;
-  setups.panel = p; store.set("setupPanel", p);
+  const m = cur();
+  if (p === m.panel) return;
+  m.panel = p; store.set(m === fund ? "fundPanel" : "setupPanel", p);
   renderSetupChart();
 }
+addEventListener("keydown", e => {
+  if (state.page !== "fundamentals" || e.altKey || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== "p"
+      || e.target.closest?.("input, select, textarea")) return;
+  setPanel(fund.panel === "pe" ? "chart" : "pe");
+});
 addEventListener("keydown", e => {
   if (state.page !== "setups" || !setups.data?.triage || e.altKey || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== "n"
       || e.target.closest?.("input, select, textarea")) return;
@@ -1144,7 +1273,7 @@ function renderNotes(st) {
 // (bars are dated by their last day, so a date's bar is the first one dated on or after it). Null if not a breakout.
 function baseOf(st) {
   if (!(st.pivot_price > 0) || !st.pivot_date) return null;
-  const c = (setups.data.charts || {})[st.symbol] || {}, daily = c.daily || [], weekly = c.weekly || [];
+  const c = chartOf(st) || {}, daily = c.daily || [], weekly = c.weekly || [];
   const p = st.pivot_price, from = st.pivot_date;
   const brk = daily.find(b => b[0] > from && b[4] > p)?.[0] || daily[daily.length - 1]?.[0];
   if (!brk) return null;
@@ -1156,9 +1285,9 @@ function baseOf(st) {
 // A Tight Consolidation stock's range: the scan's consolidation_days daily bars ending on the scan's session (during
 // market hours the live bar comes after it), from their highest high to their lowest low. Null if it has none.
 function rangeOf(st) {
-  const n = st.consolidation_days, daily = ((setups.data.charts || {})[st.symbol] || {}).daily || [];
+  const n = st.consolidation_days, daily = (chartOf(st) || {}).daily || [];
   if (!(n > 0) || !daily.length) return null;
-  let end = daily.findIndex(b => b[0] === setups.data.date);
+  let end = daily.findIndex(b => b[0] === cur().data.date);
   if (end < 0) end = daily.length - 1;
   const seg = daily.slice(Math.max(0, end - n + 1), end + 1).filter(b => b[2] > 0 && b[3] > 0);
   if (!seg.length) return null;
@@ -1198,22 +1327,25 @@ function volKinds(rows, F, freq) {  // per bar: { kind: "up" | "down" | "dry" | 
     return "rest";
   }
 }
+// A chart's height: with the setups card pinned to the window (CSS, wider than 720px), the room left in the card;
+// otherwise the window's height below the chart, at least 380px (300px on narrow charts)
+function chartHeight(el, W) {
+  const fixed = document.body.classList.contains("setups-page") && matchMedia("(min-width: 721px)").matches;
+  return Math.round(fixed
+    ? Math.max(220, Math.min(W < 520 ? 300 : W * 0.75, $("setupChart").getBoundingClientRect().bottom - el.getBoundingClientRect().top - 12))
+    : W < 520 ? 300 : Math.max(380, Math.min(W * 0.75, innerHeight - (el.getBoundingClientRect().top + scrollY) - 40)));
+}
 function drawChart() {
   const el = $("chart"); if (!el) return;
   const st = allList()[selIndex()];
-  const F = setups.data.bar_fields || ["date", "open", "high", "low", "close", "volume", "ema20", "ema50", "ema200"];
-  const all = ((setups.data.charts || {})[st.symbol] || {})[setups.freq] || [];
+  if (!st || !chartOf(st)) return;  // a Fundamental setups stock's charts still loading
+  const F = cur().data.bar_fields || ["date", "open", "high", "low", "close", "volume", "ema20", "ema50", "ema200"];
+  const all = (chartOf(st) || {})[setups.freq] || [];
   const bars = all.slice(-RANGES[setups.freq][setups.range[setups.freq]]).map(r => Object.fromEntries(F.map((k, j) => [k, r[j]])));
   const prevClose = j => j > 0 ? bars[j - 1].close : (all.length > bars.length ? all[all.length - bars.length - 1][4] : null);
   if (!bars.length) { el.innerHTML = `<div class="chempty">No chart data for ${esc(st.symbol)}.</div>`; $("clegend").innerHTML = ""; return; }
 
-  const W = Math.max(280, el.clientWidth);
-  // Height: with the Setups card pinned to the window (CSS, wider than 720px), the room left in the card; otherwise the
-  // window's height below the chart, at least 380px (300px on narrow charts)
-  const fixed = document.body.classList.contains("setups-page") && matchMedia("(min-width: 721px)").matches;
-  const H = Math.round(fixed
-    ? Math.max(220, Math.min(W < 520 ? 300 : W * 0.75, $("setupChart").getBoundingClientRect().bottom - el.getBoundingClientRect().top - 12))
-    : W < 520 ? 300 : Math.max(380, Math.min(W * 0.75, innerHeight - (el.getBoundingClientRect().top + scrollY) - 40)));
+  const W = Math.max(280, el.clientWidth), H = chartHeight(el, W);
   const M = { t: 8, r: 62, b: 22, l: 4 }, iw = W - M.l - M.r, ih = H - M.t - M.b;
   const hasVol = bars.some(b => b.volume > 0), gap = 10;
   const volH = hasVol ? Math.round(ih * 0.2) : 0, ph = ih - (hasVol ? volH + gap : 0);
@@ -1233,7 +1365,7 @@ function drawChart() {
   const yInv = py => Math.exp(l0 + (1 - (py - M.t) / ph) * (l1 - l0));
   const vmax = Math.max(1, ...bars.map(b => b.volume || 0));
   const vkind = volKinds(all, F, setups.freq).slice(-n), vavg = volAvg(all, F).slice(-n);
-  const hv = new Map(((setups.data.charts || {})[st.symbol]?.hv || {})[setups.freq] || []);
+  const hv = new Map((chartOf(st)?.hv || {})[setups.freq] || []);
   const vcol = j => hv.has(bars[j].date) ? "hv" : vkind[j].kind;  // a bar's colour: blue only for HVE / HVY / HVQ
   const vy = v => M.t + ph + gap + volH * (1 - (v || 0) / vmax);
   const f1 = v => v.toFixed(1);
@@ -1371,12 +1503,12 @@ async function downloadChartPng() {
   // text runs left to right: [text, colour, font]; returns the x after it
   const run = (x0, yy, parts) => parts.reduce((xx, [t, c, f]) => { g.font = f; g.fillStyle = c; g.fillText(t, xx, yy); return xx + g.measureText(t).width; }, x0);
   const tf = `${setups.freq === "daily" ? "Daily" : "Weekly"} · ${setups.range[setups.freq]}`;
-  const lastDate = (((setups.data.charts || {})[st.symbol] || {})[setups.freq] || []).slice(-1)[0]?.[0];
+  const lastDate = ((chartOf(st) || {})[setups.freq] || []).slice(-1)[0]?.[0];
   g.textBaseline = "alphabetic";
   run(PAD, PAD + 18, [[st.symbol, v("--ink"), `650 20px ${font}`], ["  " + (st.company || ""), v("--ink-2"), `14px ${font}`]]);
   g.font = `600 14px ${font}`; g.fillStyle = v("--ink"); g.textAlign = "right";
   g.fillText(tf, PAD + W, PAD + 18); g.textAlign = "left";
-  const chg = r1(st.change_1d), scans = scansOf(st.symbol).map(su => scanLabel(st, su));
+  const chg = r1(st.change_1d), scans = cur() === fund ? fundTags(st).slice(0, 3).map(t => t[0]) : scansOf(st.symbol).map(su => scanLabel(st, su));
   run(PAD, PAD + 42, [[`₹${fmtP(st.close)} `, v("--ink"), `13px ${font}`],
     [fmtPct(st.change_1d), v(chg > 0 ? "--up-text" : chg < 0 ? "--down-text" : "--muted"), `600 13px ${font}`],
     [[st.mcap != null ? `₹${Math.round(st.mcap).toLocaleString("en-IN")} cr` : "", nseFlag(st)?.[0] || "", st.industry ? `${st.sector} › ${st.industry}` : "", scans.join(", ")]
@@ -1407,30 +1539,140 @@ async function downloadChartPng() {
 
   const blob = await new Promise(ok => cv.toBlob(ok, "image/png"));
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob),
-    download: `${st.symbol} ${tf.replace(" · ", " ")} ${lastDate || setups.data.date}.png` });
+    download: `${st.symbol} ${tf.replace(" · ", " ")} ${lastDate || cur().data.date}.png` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   setStatus(`Downloaded ${st.symbol}'s ${tf} chart as a PNG (${cv.width}×${cv.height}).`);
 }
+// PE & EPS (Fundamental setups): screener.in's PE (weekly, carried on to the latest daily close by fundamentals.py) with
+// its median over the range shown (dashed, as screener's own), and its trailing-12-month EPS (a step at each results),
+// over 3, 5 or 10 years. Two panes on one time axis rather than two scales on one plot; hover for a week's values.
+const niceStep = span => { const r = span / 4, p = 10 ** Math.floor(Math.log10(r)), f = r / p; return p * (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10); };
+const ticksOf = (lo, hi) => { const st = niceStep(hi - lo), out = []; for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) out.push(+v.toFixed(6)); return out; };
+function drawPe() {
+  const el = $("pechart"); if (!el) return;
+  const st = allList()[selIndex()], c = st && chartOf(st);
+  if (!c) return;  // still loading
+  const val = c.val;
+  if (!val?.pe?.length) {
+    el.innerHTML = `<div class="chempty">${val === null ? `screener.in has no page for ${esc(st.symbol)}, so no PE history.` : `${esc(st.symbol)}'s PE history isn't fetched yet.`}</div>`;
+    $("clegend").innerHTML = ""; return;
+  }
+  const years = PE_RANGES[fund.peRange], last = val.pe[val.pe.length - 1][0];
+  const cut = `${+last.slice(0, 4) - years}${last.slice(4)}`;  // the same day, `years` earlier
+  const eps = val.eps || [];
+  const epsAt = d => { let v = null; for (const e of eps) { if (e[0] > d) break; v = e[1]; } return v; };
+  const pts = val.pe.filter(p => p[0] >= cut && p[1] != null);
+  if (!pts.length) { el.innerHTML = `<div class="chempty">No PE in the last ${years} years.</div>`; $("clegend").innerHTML = ""; return; }
+  const sorted = pts.map(p => p[1]).sort((a, b) => a - b), mid = sorted.length >> 1;
+  const med = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+
+  const W = Math.max(280, el.clientWidth), H = chartHeight(el, W);
+  const M = { t: 8, r: 62, b: 22, l: 4 }, iw = W - M.l - M.r, ih = H - M.t - M.b, gap = 16;
+  const peH = Math.round((ih - gap) * 0.62), epsTop = M.t + peH + gap, epsH = ih - gap - peH;
+  const tm = d => Date.parse(d + "T00:00:00Z"), t0 = tm(pts[0][0]), t1 = tm(last);
+  const x = d => M.l + (tm(d) - t0) / Math.max(1, t1 - t0) * iw, f1 = v => v.toFixed(1);
+  // PE pane: the values and the median, padded
+  let lo = Math.min(sorted[0], med), hi = Math.max(sorted[sorted.length - 1], med), pad = (hi - lo) * 0.08 || 1;
+  lo = lo >= 0 ? Math.max(0, lo - pad) : lo - pad; hi += pad;
+  const yP = v => M.t + peH * (1 - (v - lo) / (hi - lo));
+  // EPS pane: from zero (or the lowest loss) to the highest EPS
+  const steps = [[pts[0][0], epsAt(pts[0][0])], ...eps.filter(e => e[0] > pts[0][0] && e[0] <= last)].filter(e => e[1] != null);
+  const ev = steps.map(e => e[1]), eLo = Math.min(0, ...ev), eHi = Math.max(0, ...ev) * 1.12 || 1;
+  const yE = v => epsTop + epsH * (1 - (v - eLo) / (eHi - eLo));
+  const axis = (v, y) => `<line x1="${M.l}" x2="${M.l + iw}" y1="${f1(y)}" y2="${f1(y)}" stroke="var(--grid)"/>` +
+    `<text x="${M.l + iw + 6}" y="${f1(y + 4)}">${Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-IN") : +v.toFixed(2)}</text>`;
+  let svg = ticksOf(lo, hi).map(v => axis(v, yP(v))).join("") + ticksOf(eLo, eHi).map(v => axis(v, yE(v))).join("");
+
+  // time axis: years first, then months where they fit
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], cand = [];
+  for (let y = +pts[0][0].slice(0, 4), m = +pts[0][0].slice(5, 7); ; m++) {
+    if (m > 12) { m = 1; y++; }
+    const d = `${y}-${String(m).padStart(2, "0")}-01`;
+    if (d > last) break;
+    if (d > pts[0][0]) cand.push({ d, year: m === 1, label: m === 1 ? String(y) : MON[m - 1] });
+  }
+  const placed = [], fits = c => placed.every(p => Math.abs(x(p.d) - x(c.d)) >= 46) && x(c.d) > M.l + 14 && x(c.d) < M.l + iw - 14;
+  for (const c of cand.filter(c => c.year)) if (fits(c)) placed.push(c);
+  if (years <= 3) for (const c of cand.filter(c => !c.year)) if (fits(c)) placed.push(c);
+  svg += placed.map(c => `<line x1="${f1(x(c.d))}" x2="${f1(x(c.d))}" y1="${M.t}" y2="${M.t + ih}" stroke="var(--grid)" stroke-opacity=".6"/>` +
+    `<text x="${f1(x(c.d))}" y="${H - 6}" text-anchor="middle"${c.year ? ` style="fill:var(--ink-2)"` : ""}>${c.label}</text>`).join("");
+  if (eLo < 0) svg += `<line x1="${M.l}" x2="${M.l + iw}" y1="${f1(yE(0))}" y2="${f1(yE(0))}" stroke="var(--axis)"/>`;
+
+  // TTM EPS: a stepped area from zero, then its edge
+  if (steps.length) {
+    let edge = `M${f1(x(steps[0][0]))} ${f1(yE(steps[0][1]))}`;
+    steps.slice(1).forEach(e => { edge += `H${f1(x(e[0]))}V${f1(yE(e[1]))}`; });
+    edge += `H${f1(M.l + iw)}`;
+    svg += `<path d="M${f1(x(steps[0][0]))} ${f1(yE(0))}${edge.replace(/^M/, "L")}V${f1(yE(0))}Z" fill="var(--eps-fill)" fill-opacity=".28"/>` +
+      `<path d="${edge}" fill="none" stroke="var(--eps-fill)" stroke-width="1.5"/>`;
+  }
+  // the median, then the PE line on top
+  svg += `<line x1="${M.l}" x2="${M.l + iw}" y1="${f1(yP(med))}" y2="${f1(yP(med))}" stroke="var(--muted)" stroke-width="1.25" stroke-dasharray="5 4"/>`;
+  svg += `<path d="M${pts.map(p => `${f1(x(p[0]))} ${f1(yP(p[1]))}`).join("L")}" fill="none" stroke="var(--pe-line)" stroke-width="2" stroke-linejoin="round"/>`;
+  svg += `<text class="plabel" x="${M.l + 4}" y="${M.t + 12}">PE</text><text class="plabel" x="${M.l + 4}" y="${epsTop + 12}">TTM EPS (₹)</text>`;
+  const lastPe = pts[pts.length - 1][1];
+  svg += `<g class="tag"><rect x="${M.l + iw + 2}" y="${f1(yP(lastPe) - 9)}" width="${M.r - 4}" height="18" rx="4"/><text x="${M.l + iw + 6}" y="${f1(yP(lastPe) + 4)}">${lastPe.toFixed(1)}</text></g>`;
+  // crosshair and dots (hidden until hover), and the hover target
+  svg += `<g id="xhair" visibility="hidden"><line class="xh" id="xhV" y1="${M.t}" y2="${M.t + ih}"/>` +
+    `<circle class="dot" id="peDot" r="4" fill="var(--pe-line)"/><circle class="dot" id="epsDot" r="4" fill="var(--eps-fill)"/></g>` +
+    `<rect id="xhit" x="${M.l}" y="${M.t}" width="${iw}" height="${ih}" fill="transparent"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(`${st.symbol}: PE and trailing-12-month EPS over ${years} years, from screener.in; PE now ${lastPe.toFixed(1)}, median ${med.toFixed(1)}`)}">${svg}</svg>`;
+
+  // legend: PE (and how far from its median), the median, TTM EPS and its growth over the range; a week's values on hover
+  const e0 = steps[0]?.[1], eNow = steps[steps.length - 1]?.[1], span = (t1 - tm(steps[0]?.[0] || last)) / 31557600000;
+  const cagr = e0 > 0 && eNow > 0 && span >= 1 ? ((eNow / e0) ** (1 / span) - 1) * 100 : null;
+  const vsMed = (lastPe / med - 1) * 100;
+  const src = `screener.in, ${val.consolidated ? "consolidated" : "standalone"}; PE = price ÷ trailing-12-month EPS` +
+    (val.at ? ` (history of ${fmtDate(val.at)}, carried on with the daily closes)` : "");
+  const legend = (j, hover) => {
+    const p = pts[j], e = epsAt(p[0]);
+    $("clegend").innerHTML = (hover ? `<span>${esc(fmtBarDate(p[0]))}</span>` : "") +
+      `<span title="${esc(src)}"><span class="sw" style="background:var(--pe-line);opacity:1"></span>PE ${p[1].toFixed(1)}` +
+      (hover ? "" : ` <span class="k">· ${Math.abs(vsMed).toFixed(0)}% ${vsMed >= 0 ? "above" : "below"} median</span>`) + `</span>` +
+      `<span><span class="sw med"></span>Median ${fund.peRange} ${med.toFixed(1)}</span>` +
+      `<span><span class="sw eps"></span>TTM EPS ${e == null ? "—" : "₹" + fmtP(e)}</span>` +
+      (!hover && e0 != null && eNow != null ? `<span class="k" title="Trailing-12-month EPS at the start of the range and now${cagr != null ? `, and its yearly growth rate` : ""}">EPS ₹${fmtP(e0)} → ₹${fmtP(eNow)}${cagr != null ? ` · ${cagr >= 0 ? "+" : ""}${cagr.toFixed(0)}%/yr` : ""}</span>` : "");
+  };
+  legend(pts.length - 1, false);
+  const svgEl = el.querySelector("svg"), xh = $("xhair");
+  const move = ev => {
+    const r = svgEl.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    const tt = t0 + (px - M.l) / iw * (t1 - t0);
+    let a = 0, b = pts.length - 1;  // the point nearest in time
+    while (b - a > 1) { const m = (a + b) >> 1; if (tm(pts[m][0]) < tt) a = m; else b = m; }
+    const j = Math.abs(tm(pts[a][0]) - tt) <= Math.abs(tm(pts[b][0]) - tt) ? a : b, p = pts[j], e = epsAt(p[0]), xx = x(p[0]);
+    xh.setAttribute("visibility", "visible");
+    $("xhV").setAttribute("x1", xx); $("xhV").setAttribute("x2", xx);
+    $("peDot").setAttribute("cx", xx); $("peDot").setAttribute("cy", yP(p[1]));
+    $("epsDot").setAttribute("cx", xx); $("epsDot").setAttribute("cy", e == null ? -99 : yE(e));
+    legend(j, true);
+  };
+  $("xhit").addEventListener("pointermove", move);
+  $("xhit").addEventListener("pointerdown", move);
+  $("xhit").addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); legend(pts.length - 1, false); });
+}
 let chartResizeFrame = 0, chartWidth = 0;
+const redrawChart = () => $("pechart") ? drawPe() : drawChart();
 new ResizeObserver(() => {
   const w = $("setupChart").clientWidth;
-  if (state.page !== "setups" || !$("chart") || w === chartWidth) return;
-  chartWidth = w; cancelAnimationFrame(chartResizeFrame); chartResizeFrame = requestAnimationFrame(drawChart);
+  if (!onList() || !($("chart") || $("pechart")) || w === chartWidth) return;
+  chartWidth = w; cancelAnimationFrame(chartResizeFrame); chartResizeFrame = requestAnimationFrame(redrawChart);
 }).observe($("setupChart"));
 let chartWinH = innerHeight;  // the chart fills the window's height: redraw when that changes
 addEventListener("resize", () => {
   if (innerHeight === chartWinH) return;
   chartWinH = innerHeight;
-  if (state.page === "setups" && $("chart")) { cancelAnimationFrame(chartResizeFrame); chartResizeFrame = requestAnimationFrame(drawChart); }
+  if (onList() && ($("chart") || $("pechart"))) { cancelAnimationFrame(chartResizeFrame); chartResizeFrame = requestAnimationFrame(redrawChart); }
 });
 renderMetricSeg();
 renderView();
-loadMarkets().then(load).catch(e => { if (state.page !== "setups") $("subtitle").textContent = "Could not reach the server: " + e.message; });
+loadMarkets().then(load).catch(e => { if (!onList()) $("subtitle").textContent = "Could not reach the server: " + e.message; });
 if (state.page === "setups") loadSetups().catch(setupsFailed);
+else if (state.page === "fundamentals") loadFund().catch(setupsFailed);
 // While a live session is on screen, pick up the server's periodic live refreshes.
 setInterval(() => {
   if (state.page === "setups") { if (setups.data?.live) loadSetups().catch(() => {}); }
-  else if (state.data?.live) load().catch(() => {});
+  else if (state.page === "breadth" && state.data?.live) load().catch(() => {});
 }, 120000);
 </script>
 </body>

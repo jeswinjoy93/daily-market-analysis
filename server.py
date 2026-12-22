@@ -5,8 +5,8 @@
 While running, it also fetches each market automatically on its weekdays: a live (provisional) snapshot
 every LIVE_REFRESH_MIN minutes during that market's hours, then every 30 min after its close until that
 day's final data is stored (see market.MARKETS and market.snapshot_due). The Setups scans (India) are
-fetched on the same loop when due (market.setups_due), and after the close their triage notes (triage.triage_due).
-NSE stocks' circuit limits and F&O lots are checked hourly (market.circuits_due)."""
+fetched on the same loop when due (market.setups_due), and after the close their triage notes (triage.triage_due) and
+the Fundamental setups (fundamentals.due). NSE stocks' circuit limits and F&O lots are checked hourly (market.circuits_due)."""
 import json
 import os
 import threading
@@ -16,6 +16,7 @@ from contextlib import closing
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import fundamentals
 import market
 import triage
 
@@ -85,6 +86,25 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 traceback.print_exc()
                 return self._json({"error": f"Setups fetch failed: {e}"}, 502)
+        if url.path == "/api/fundamentals":
+            try:
+                with closing(market.connect("in")) as con:
+                    res = fundamentals.screen(con)
+                    if not res["date"] and fundamentals._session(con):  # nothing stored yet: the screen now
+                        fundamentals.take(con, budget=0)                # (one request; charts come on demand)
+                        res = fundamentals.screen(con)
+                return self._json(res)
+            except Exception as e:
+                traceback.print_exc()
+                return self._json({"error": f"Fundamental setups fetch failed: {e}"}, 502)
+        if url.path == "/api/fundamentals/chart":
+            try:  # a stock whose charts aren't stored yet is fetched now (~1-5 s)
+                with closing(market.connect("in")) as con:
+                    res = fundamentals.chart(con, q.get("symbol", "")) or fundamentals.chart_now(con, q.get("symbol", ""))
+                return self._json(res) if res else self._json({"error": "Not a listed stock"}, 404)
+            except Exception as e:
+                traceback.print_exc()
+                return self._json({"error": f"Chart fetch failed: {e}"}, 502)
         return super().do_GET()
 
     def do_POST(self):
@@ -121,6 +141,13 @@ def auto_snapshot_loop():
                 print("[auto setups]", refresh_setups(), flush=True)
         except Exception as e:
             print("[auto setups] failed:", e, flush=True)
+        try:  # the Fundamental setups after the close (charts in budgeted runs; shares Trendvue's rate limit)
+            with closing(market.connect("in")) as con:
+                if fundamentals.due(con):
+                    with FETCH_LOCK:
+                        print("[auto fundamentals]", fundamentals.take(con, budget=market.FUND_BUDGET_SEC), flush=True)
+        except Exception as e:
+            print("[auto fundamentals] failed:", e, flush=True)
         try:  # circuit limits and F&O lots (India), checked hourly; a failure keeps the stored ones
             with closing(market.connect("in")) as con:
                 if market.circuits_due(con):

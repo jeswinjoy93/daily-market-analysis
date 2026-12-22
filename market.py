@@ -7,6 +7,7 @@ Usage (MARKET = in | us, default in; MARKETS = comma-separated, e.g. in,us):
                                               # (with India, both also fetch the Setups scans: see take_setups)
     python3 market.py setups                  # fetch the Setups scans (India) now
     python3 market.py triage [force]          # notes on the latest setups' stocks now (see triage.py)
+    python3 market.py fundamentals [force]    # the Fundamental setups screen and charts (India) now (see fundamentals.py)
     python3 market.py circuits                # NSE stocks' circuit limits and F&O lots (India) now (see take_circuits)
     python3 market.py compare [METRIC] [MARKET]   # print latest vs previous in the terminal
     python3 market.py export DIR [MARKETS]    # static site (index.html + data/<market>/*.json); default: markets with data
@@ -60,6 +61,7 @@ BREAKOUT_SCAN = ("base_breakouts", "Base Breakout")  # None = off
 BREAKOUT_MIN_BASE = 62
 SETUP_DATE_PROBES = 5  # setup stocks whose 1D move dates the scans (the date most of them agree on)
 TRIAGE_BUDGET_SEC = 600  # triage starts no batch after this, so a GitHub run ends in time to save its data
+FUND_BUDGET_SEC = 600    # the Fundamental setups' charts: no stock is started after this (the next run carries on)
 MOVER_PERIODS = ("1d", "1w", "1m", "3m", "1y")  # Top Movers rows flag the periods they lead: is_1d, is_1w, ...
 CHART_BARS = 260  # bars per chart and timeframe: covers Trendvue's longest ranges (daily 1Y = 252, weekly 5Y = 260)
 REFRESH_MIN = 5  # minutes between live updates (GitHub workflow and local server)
@@ -147,6 +149,28 @@ CREATE TABLE IF NOT EXISTS triage (            -- India: notes on the setups' st
     fetched_at  TEXT NOT NULL,
     data        TEXT NOT NULL,                 -- JSON: facts, filings, news, and the DeepSeek notes (null without a key)
     PRIMARY KEY (snap_date, kind, name)
+);
+CREATE TABLE IF NOT EXISTS fundamentals (      -- India: the Fundamental setups screen (fundamentals.py), per session
+    snap_date   TEXT PRIMARY KEY,              -- the final India session it was fetched after
+    fetched_at  TEXT NOT NULL,
+    data_hash   TEXT NOT NULL,
+    data        TEXT NOT NULL                  -- JSON: the criteria and stocks; older sessions keep only {"symbols": [...]}
+);
+CREATE TABLE IF NOT EXISTS fund_charts (       -- India: each Fundamental setups stock's charts, latest only
+    symbol       TEXT PRIMARY KEY,
+    session      TEXT,                         -- the session its bars were fetched for
+    fetched_at   TEXT,
+    val_at       TEXT,                         -- the session its PE history (screener.in) was fetched in
+    val_fail     TEXT,                         -- a session in which that fetch failed (not retried in it)
+    fails        INTEGER NOT NULL DEFAULT 0,   -- failed bar fetches in fail_session
+    fail_session TEXT,
+    data         TEXT                          -- JSON: daily and weekly bars, highest-volume labels, val (PE, TTM EPS)
+);
+CREATE TABLE IF NOT EXISTS screener_ids (      -- NSE symbol -> screener.in company id (fundamentals.py)
+    symbol      TEXT PRIMARY KEY,
+    company_id  INTEGER,                       -- NULL: screener.in has no page under this symbol
+    url         TEXT,                          -- its default page (consolidated when the company reports it)
+    checked     TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS circuit_flags (     -- India: NSE stocks' circuit limits and F&O lots (take_circuits), latest only
     symbol      TEXT PRIMARY KEY,              -- NSE symbol
@@ -920,6 +944,11 @@ def markets_with_data():
     return out
 
 
+def fund_file(symbol):
+    """A Fundamental setups stock's chart file name on the static site (the page builds the same: M&M -> M_M)."""
+    return "".join(c if c.isalnum() else "_" for c in symbol)
+
+
 def export_site(out_dir, markets):
     """Write the dashboard as a static site: index.html, data/markets.json, and per market
     data/<market>/index.json (sessions) plus data/<market>/<date>.json per session, holding every
@@ -950,6 +979,15 @@ def export_site(out_dir, markets):
             setup = setups(con)
             if setup["date"]:
                 (data_root / "setups.json").write_text(json.dumps(setup, separators=(",", ":")))
+            import fundamentals  # the Fundamental setups page: the list, and each stock's charts in its own file
+            fund = fundamentals.screen(con)
+            if fund["date"]:
+                (data_root / "fundamentals.json").write_text(json.dumps(fund, separators=(",", ":")))
+                (data_root / "fundamentals").mkdir()
+                for st in fund["stocks"]:
+                    c = fundamentals.chart(con, st["symbol"]) if st["chart"] else None
+                    if c:
+                        (data_root / "fundamentals" / f"{fund_file(st['symbol'])}.json").write_text(json.dumps(c, separators=(",", ":")))
         con.close()
         counts[market] = len(dates)
     (data_root / "markets.json").write_text(json.dumps([{"id": m, "name": MARKETS[m]["name"]} for m in markets]))
@@ -1031,6 +1069,16 @@ if __name__ == "__main__":
                         changed = changed or res["stored"]
                     except Exception as e:
                         print(f"[triage] failed: {e}", file=sys.stderr)
+                # Fundamental setups (after the close, once per session; the charts over several runs at first).
+                # Extra like the notes: a failure doesn't fail the run.
+                import fundamentals
+                if fundamentals.due(con):
+                    try:
+                        res = fundamentals.take(con, budget=FUND_BUDGET_SEC)
+                        print("[fundamentals]", json.dumps(res))
+                        changed = changed or res["stored"]
+                    except Exception as e:
+                        print(f"[fundamentals] failed: {e}", file=sys.stderr)
         _github_output(changed=str(changed).lower())
         if failed:
             sys.exit(f"Fetch failed for {failed}")
@@ -1041,6 +1089,12 @@ if __name__ == "__main__":
         import triage
         with closing(connect("in")) as con:
             res = triage.take_triage(con, force=arg == "force", budget=TRIAGE_BUDGET_SEC)
+        print(json.dumps(res))
+        _github_output(changed=str(res["stored"]).lower())
+    elif cmd == "fundamentals":  # "force" fetches the screen again even if this session's is stored
+        import fundamentals
+        with closing(connect("in")) as con:
+            res = fundamentals.take(con, force=arg == "force", budget=FUND_BUDGET_SEC)
         print(json.dumps(res))
         _github_output(changed=str(res["stored"]).lower())
     elif cmd == "circuits":  # "force" downloads the file even if unchanged

@@ -60,9 +60,9 @@ for free, as a static site on GitHub Pages:
 
 ## The dashboard
 
-The top bar holds the **Breadth / Technical setups** tabs (Technical setups shows how many setups there are), the **India / US** switch, a
+The top bar holds the **Breadth / Technical setups / Fundamental setups** tabs (each setups tab shows how many stocks it has), the **India / US** switch, a
 **LIVE hh:mm** pill for a live session (the time of its last fetch) and the **Export to TradingView** menu. All choices
-are remembered between visits. On phones (520px and narrower) Breadth, Technical setups and Export move to a bar at the bottom.
+are remembered between visits. On phones (520px and narrower) Breadth, Technical, Fundamental and Export move to a bar at the bottom.
 
 Everything on the Breadth page follows the **Within 5% / 10% / 15% / 20%** selector ("% of stocks within X% of their
 52W high"): the percentages, the stock lists, the counts and the TradingView export.
@@ -72,7 +72,7 @@ at the bottom.
 
 - **Summary tiles:** the whole market's breadth (every stock in the universe, with its change in pts and a 6-session
   sparkline), how many sectors and industries are rising, falling or flat since the previous session, and (India) the
-  number of setups and how many are new, linking to the Technical setups page.
+  number of setups and how many are new, linking to the Technical setups page, and the same for the Fundamental setups.
 - **Sectors** and **Industries** tables, side by side (stacked on narrow windows; on phones a Sectors / Industries switch
   shows one). Each has three tabs:
 
@@ -199,6 +199,62 @@ exported as `data/setups.json` (~650 KB, ~240 KB gzipped). A setups failure does
 To change the scans, edit `SETUP_SCANS` / `SETUP_FILTER`, and `BREAKOUT_SCAN` / `BREAKOUT_MIN_BASE` for the breakouts
 (scan ids are in `https://trendvue.in/api/daily_scans`);
 `SETUP_ABOVE_EMA` sets the EMA rule (`"ema20"`, `"ema50"`, `"ema200"`, or `None` to turn it off).
+
+## Fundamental setups page
+
+**Fundamental setups** (also at `…/#fundamentals`) lists the India stocks that pass this screen on
+[TradingView's stock screener](https://shner-elmo.github.io/TradingView-Screener/3.0.0/tradingview_screener.html)
+(`scanner.tradingview.com/india/scan`), in the same card as Technical setups:
+
+| Criterion | TradingView field | Setting in `fundamentals.py` |
+|---|---|---|
+| Exchange is NSE | `exchange` | `EXCHANGE` |
+| Market cap over ₹1,000 cr | `market_cap_basic` | `MIN_MCAP_CR` |
+| EPS growth, latest quarter YoY, over 20% (diluted) | `earnings_per_share_diluted_yoy_growth_fq` | `MIN_EPS_YOY` |
+| Revenue growth, latest quarter YoY, over 20% | `total_revenue_yoy_growth_fq` | `MIN_REV_YOY` |
+
+REIT and InvIT units (KRT.RR, NHIT, IndiGrid…) are left out: TradingView lists them as common stock, but they aren't
+companies (told apart by name: Trust / REIT / InvIT without Limited / Ltd). They're named in the top bar's tooltip.
+The dashboard's market-cap universe isn't applied on top: the screen has its own.
+
+- **Left:** one line per stock: symbol, chip, then **New** if it wasn't in the list the session before, else the date
+  of its latest results (hover for the quarter and the next expected date), then its 1D move. Latest results first, then
+  the fastest EPS growth.
+- **Header:** as on Technical setups (price, 1D, market cap, distance below the 52W high), then sector › industry
+  (Trendvue's, as elsewhere; TradingView's for a stock Trendvue's snapshot doesn't have yet) and why it's listed:
+  `EPS +63.6% YoY`, `Revenue +35.4% YoY`, `PE 99.5`, `Results 7 Nov` (hover for the quarter's EPS and revenue), and a
+  **Screener ↗** link.
+- **Chart | PE & EPS** (or the **P** key; remembered) in place of Chart | Notes. There are no notes or AI analysis here.
+  - **Chart:** the same price chart as Technical setups (Daily/Weekly, EMAs, volume colours, HVE/HVY/HVQ, ↓ PNG).
+  - **PE & EPS:** screener.in's PE chart, over **3Y / 5Y / 10Y** (remembered): the PE line (weekly) with its
+    **median** over the range shown, dashed (as screener shows it), and the trailing-12-month EPS below it as a stepped
+    area, on one time axis (two panes rather than two scales on one plot). The legend has the PE now and how far it is
+    from the median, the median, TTM EPS and its growth over the range (₹a → ₹b, %/yr); hover for a week's values.
+    Consolidated figures when that's the company's default page on screener.in.
+- **Export to TradingView → Fundamental setups** copies or downloads the list as one section.
+
+**How it's fetched** (`fundamentals.py`; also `python3 market.py fundamentals [force]`): after India's close, once the
+session's final data is stored (`market.py auto` and the local server's loop), so it's never live.
+
+- **The screen:** one TradingView request per session. Stored in the India database's `fundamentals` table (the full
+  list for the latest session, only the symbols for earlier ones, which gives **New**).
+- **Price chart:** one Trendvue request per stock per session: 10 years of daily bars (for the highest-volume labels);
+  the **weekly bars are built from them** (each week dated by its last session, with that session's EMAs, a weekend
+  special session counted in the next week), which matches Trendvue's own weekly bars exactly and saves a request.
+- **PE & EPS:** screener.in's chart API (`/api/company/<id>/chart/?q=Price+to+Earning-Median+PE-EPS&days=3652`), 10
+  years in one request. The company id comes from screener's search API once and is kept (`screener_ids`, rechecked
+  every 90 days). A stock's PE history is fetched again after 7 days (`VAL_MAX_AGE`), or daily for 3 days after its
+  results (`VAL_AFTER_RESULTS`), for the new TTM EPS; in between, the page's PE is carried on to the latest daily close
+  (close ÷ the latest TTM EPS). Requests are 2s apart; if screener.in refuses one (429/403), no more are made that
+  run. Its terms may not allow automated use (see the triage limits below).
+- **Pace:** about 1.5s a stock on a normal day (~12 minutes for ~475 stocks), about 4s the first time (with the
+  screener lookups). `market.py auto` starts no stock after 10 minutes (`FUND_BUDGET_SEC`) and each stock is stored
+  when done, so the first fill takes 3–4 runs and a normal day 1–2. Stocks without charts go first. A stock whose
+  bars fail 3 times waits for the next session.
+- Stored per stock in `fund_charts` (latest only; a stock leaving the list loses its charts), about 50 KB each.
+  The static site gets `data/fundamentals.json` (the list, ~200 KB) and `data/fundamentals/<SYMBOL>.json` per stock;
+  the page loads a stock's charts when it's shown (and its neighbours', for ↑ ↓). The local server fetches a stock's
+  charts on the spot if they aren't stored yet.
 
 ## Triage notes (Technical setups page)
 
