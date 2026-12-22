@@ -1529,6 +1529,7 @@ function drawChart() {
     }
     legend(j, true);
   };
+  if (!matchMedia("(min-width: 721px)").matches) return;  // phones: no crosshair, and the legend stays on the latest bar
   hit.addEventListener("pointermove", move);
   hit.addEventListener("pointerdown", move);
   hit.addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); legend(n - 1, false); });
@@ -1754,6 +1755,7 @@ function drawPe() {
     $("epsDot").setAttribute("fill", eb && eb[1] < 0 ? "var(--down)" : "var(--eps-fill)");
     legend(p[0], p[1], true, eb);
   };
+  if (!matchMedia("(min-width: 721px)").matches) return;  // phones: no crosshair, and the legend stays on the latest week
   $("xhit").addEventListener("pointermove", move);
   $("xhit").addEventListener("pointerdown", move);
   $("xhit").addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); rest(); });
@@ -1761,7 +1763,7 @@ function drawPe() {
 // Fundamentals (Fundamental setups): the 8 charts of Trendvue's Financials widget, its last 9 years and 9 quarters,
 // each bar with its % change (on the year before; QoQ on the quarter before, YoY on the same quarter a year earlier)
 // and red when it fell (Total Debt, where less is better: red when it rose, and its % labels green for a fall, red for
-// a rise). Values in ₹ crore; bars from zero. Hover a bar for its numbers.
+// a rise). Values in ₹ crore; bars from zero. Hover a bar for its numbers (not on phones).
 const FIN_CHARTS = [  // [section, title, column, unit, compared with the bar this many back, % labels, lower is better]
   ["annual", "Sales", 2, "cr", 1, true], ["annual", "Net Profit", 3, "cr", 1, true],
   ["annual", "Net Profit Margin %", 4, "%", 1, false], ["annual", "Total Debt", 5, "cr", 1, true, true],
@@ -1788,6 +1790,7 @@ function drawFin() {
     `<p class="finsrc">From Trendvue, as on its stock page${fin.at ? ` (fetched ${esc(fmtDate(fin.at))})` : ""}.</p>`;
   // card height: the two rows fill the room left (scrolling inside when the grid is 2 wide), within 130-260px
   const fixed = document.body.classList.contains("setups-page") && matchMedia("(min-width: 721px)").matches;
+  const tips = matchMedia("(min-width: 721px)").matches;  // phones: no tooltip on the bars
   const cols = getComputedStyle(el.querySelector(".fgrid")).gridTemplateColumns.split(" ").length;
   const room = fixed ? $("setupChart").getBoundingClientRect().bottom - el.getBoundingClientRect().top - 12 : 0;
   const ch = Math.round(Math.max(130, Math.min(260, fixed && cols >= 4 ? (room - 2 * 26 - 24 - 10 - 2 * 34) / 2 : 170)));
@@ -1820,7 +1823,7 @@ function drawFin() {
         : `M${f1(x0)} ${f1(y0)}V${f1(yv - rr)}Q${f1(x0)} ${f1(yv)} ${f1(x0 + rr)} ${f1(yv)}H${f1(x0 + bw - rr)}Q${f1(x0 + bw)} ${f1(yv)} ${f1(x0 + bw)} ${f1(yv - rr)}V${f1(y0)}Z`;
       const vs = p == null ? "" : ` (${chg == null ? "" : `${chg >= 0 ? "+" : ""}${chg}% `}on ${finLabel(sec, all[off + i - back])}: ${finVal(p, unit)})`;
       g += `<g class="fbar"><path d="${bar}" fill="var(${down ? "--down" : "--eps-fill"})"/>` +
-        `<rect x="${f1(cx - slot / 2)}" y="${M.t}" width="${f1(slot)}" height="${ih}" fill="transparent"><title>${esc(`${finLabel(sec, r)}: ${finVal(v, unit)}${vs}`)}</title></rect></g>`;
+        `<rect x="${f1(cx - slot / 2)}" y="${M.t}" width="${f1(slot)}" height="${ih}" fill="transparent">${tips ? `<title>${esc(`${finLabel(sec, r)}: ${finVal(v, unit)}${vs}`)}</title>` : ""}</rect></g>`;
       if (labels && chg != null) pcts.push({ cx, y: v >= 0 ? top - 4 : yv + 11, up: v >= 0, chg, good: lowerBetter ? chg <= 0 : chg >= 0, text: `${chg >= 0 ? "" : "−"}${Math.abs(chg)}%` });
     });
     // the % labels, each lifted (or, under a loss, lowered) a line when it would run into the one before
