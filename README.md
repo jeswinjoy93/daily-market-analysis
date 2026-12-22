@@ -217,7 +217,7 @@ REIT and InvIT units (KRT.RR, NHIT, IndiGrid…) are left out: TradingView lists
 companies (told apart by name: Trust / REIT / InvIT without Limited / Ltd). They're named in the top bar's tooltip.
 The dashboard's market-cap universe isn't applied on top: the screen has its own.
 
-- **Left:** one line per stock: symbol, chip, then **New** if it wasn't in the list the session before, else the date
+- **Left:** one line per stock: symbol, an F&O chip for F&O stocks (no circuit limits on this page), then **New** if it wasn't in the list the session before, else the date
   of its latest results (hover for the quarter and the next expected date), then its 1D move. Latest results first, then
   the fastest EPS growth.
 - **Header:** as on Technical setups (price, 1D, market cap, distance below the 52W high), then sector › industry
@@ -230,9 +230,12 @@ The dashboard's market-cap universe isn't applied on top: the screen has its own
   - **PE & EPS:** screener.in's PE chart, over **3Y / 5Y / 10Y** (remembered): the PE line (weekly) with its
     **median** over the range shown, dashed (as screener shows it), and the trailing-12-month EPS below it as bars, one
     a quarter at its results date (as screener.in draws it; a figure screener revises within 45 days, usually from the
-    annual report, replaces that quarter's bar rather than adding one), on one time axis (two panes rather than two scales on one plot). The legend has the PE now and how far it is
+    annual report, replaces that quarter's bar rather than adding one), green, or red for a loss, each with its % change
+    on the quarter before (QoQ, a whole number, green or red) on top (on a crowded 10Y, a label that can't be placed
+    clear of the others is left out: hovering its bar gives it in the legend), on one time axis (two panes rather than two scales on one plot). The legend has the PE now and how far it is
     from the median, the median, TTM EPS and its growth over the range (₹a → ₹b, %/yr); hover for a week's values.
-    Consolidated figures when that's the company's default page on screener.in.
+    The PE line is left blank while TTM EPS is a loss (a PE means nothing then; screener has none) and across gaps in
+    screener's data. Consolidated figures when that's the company's default page on screener.in.
   - **Fundamentals:** the 8 charts of the Financials section on Trendvue's stock pages, laid out the same way, 4 to a
     row: **Annual** (the last 9 years: Sales, Net Profit, Net Profit Margin %, Total Debt) and **Quarterly** (the last
     9 quarters: QoQ Sales and QoQ Net Profit, on the quarter before; YoY Sales and YoY Net Profit, on the same quarter

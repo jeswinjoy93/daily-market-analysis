@@ -230,6 +230,7 @@ td.panel { padding: 0 0 8px 26px; background: none !important; }
 .chart .tag rect { fill: var(--ink); }
 .chart .xh { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
 .chempty { color: var(--muted); padding: 60px 0; text-align: center; }
+.chart text.pct { font-size: 10px; font-weight: 650; }
 .chart text.plabel { font-size: 11.5px; font-weight: 650; fill: var(--ink-2); }
 .chart .dot { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
 .clegend .sw.eps { width: 9px; height: 9px; border-radius: 2px; vertical-align: -1px; background: var(--eps-fill); opacity: .75; }
@@ -461,8 +462,9 @@ function nseFlag(st, asOf) {
   return [`${st.band}% circuit`, `Circuit limit ±${st.band}% (NSE price band): the price can't move more than ${st.band}%` +
     ` from the previous close in a session.${of}`, ""];
 }
-const nseChip = (st, asOf, short) => { const f = nseFlag(st, asOf);
-  return f ? `<span class="nse ${f[2]}" title="${esc(f[1])}">${esc(short && f[2] !== "fno" ? f[0].replace(" circuit", "") : f[0])}</span>` : ""; };
+// fnoOnly: just the F&O chip, no circuit limit (the Fundamental setups page)
+const nseChip = (st, asOf, short, fnoOnly) => { const f = nseFlag(st, asOf);
+  return f && !(fnoOnly && f[2] !== "fno") ? `<span class="nse ${f[2]}" title="${esc(f[1])}">${esc(short && f[2] !== "fno" ? f[0].replace(" circuit", "") : f[0])}</span>` : ""; };
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
                 set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
@@ -1019,7 +1021,7 @@ function renderSetupList() {
         : `<span class="age" title="${esc(resultsTip(st))}">${esc(shortDate(st.results))}</span>`)
       : `<span class="age${st.age === 1 ? " new" : ""}" title="${esc(ageTip(st))}">${ageText(st)}</span>`;
     return `<button class="sitem" role="option" data-sym="${esc(st.symbol)}" aria-selected="${st.symbol === m.sel}" title="${esc(st.company || "")}">
-      <span class="nm"><span class="sym">${esc(st.symbol)}</span>${nseChip(st, d.circuits_as_of, true)}</span>
+      <span class="nm"><span class="sym">${esc(st.symbol)}</span>${nseChip(st, d.circuits_as_of, true, isFund)}</span>
       ${age}
       <span class="sr delta ${cls(r1(st.change_1d))}">${fmtPct(st.change_1d)}</span>
     </button>`; }).join("")
@@ -1086,7 +1088,7 @@ function renderSetupChart() {
     : p === "fin" ? "Yearly and quarterly sales, net profit, margin and debt, with their % changes, from Trendvue (F)"
     : `Triage notes${rec?.date ? ` of ${fmtDate(rec.date)}` : ""}: what's driving the stock, its sector and industry, results, ownership, earnings quality (N)`;
   el.innerHTML = `<div class="chd">
-      <div class="id"><a class="csym" href="https://trendvue.in/stocks/${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener" title="Open on Trendvue">${esc(st.symbol)}</a>${nseChip(st, cur().data.circuits_as_of)}
+      <div class="id"><a class="csym" href="https://trendvue.in/stocks/${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener" title="Open on Trendvue">${esc(st.symbol)}</a>${nseChip(st, cur().data.circuits_as_of, false, isFund)}
         ${isNew ? `<span class="newb" title="${esc(isFund ? newTip : ageTip(st))}">NEW</span>` : ""}<span class="co">${esc(st.company || "")}</span>
         <span class="px">₹${fmtP(st.close)}</span><span class="delta ${cls(r1(st.change_1d))}">${fmtPct(st.change_1d)}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</div>
       <div class="cnav">${panels ? `<div class="seg" id="panelSeg" role="group" aria-label="Show">${panels.map(([p, label]) =>
@@ -1574,9 +1576,11 @@ function drawPe() {
     el.innerHTML = `<div class="chempty">${val === null ? `screener.in has no page for ${esc(st.symbol)}, so no PE history.` : `${esc(st.symbol)}'s PE history isn't fetched yet.`}</div>`;
     $("clegend").innerHTML = ""; return;
   }
-  const years = PE_RANGES[fund.peRange], last = val.pe[val.pe.length - 1][0];
+  // the range: to the latest PE, EPS or close (screener has no PE while TTM EPS is a loss), `years` back (or the first data)
+  const eps = val.eps || [], years = PE_RANGES[fund.peRange];
+  const last = [val.pe[val.pe.length - 1][0], eps[eps.length - 1]?.[0] || "", c.daily?.[c.daily.length - 1]?.[0] || ""].sort().pop();
   const cut = `${+last.slice(0, 4) - years}${last.slice(4)}`;  // the same day, `years` earlier
-  const eps = val.eps || [];
+  const s0 = [cut, [val.pe[0][0], eps[0]?.[0] || "9"].sort()[0]].sort().pop();
   const epsAt = d => { let v = null; for (const e of eps) { if (e[0] > d) break; v = e[1]; } return v; };
   const pts = val.pe.filter(p => p[0] >= cut && p[1] != null);
   if (!pts.length) { el.innerHTML = `<div class="chempty">No PE in the last ${years} years.</div>`; $("clegend").innerHTML = ""; return; }
@@ -1586,27 +1590,29 @@ function drawPe() {
   const W = Math.max(280, el.clientWidth), H = chartHeight(el, W);
   const M = { t: 8, r: 62, b: 22, l: 4 }, iw = W - M.l - M.r, ih = H - M.t - M.b, gap = 16;
   const peH = Math.round((ih - gap) * 0.62), epsTop = M.t + peH + gap, epsH = ih - gap - peH;
-  const tm = d => Date.parse(d + "T00:00:00Z"), t0 = tm(pts[0][0]), t1 = tm(last);
+  const tm = d => Date.parse(d + "T00:00:00Z"), t0 = tm(s0), t1 = tm(last);
   const x = d => M.l + (tm(d) - t0) / Math.max(1, t1 - t0) * iw, f1 = v => v.toFixed(1);
   // PE pane: the values and the median, padded
   let lo = Math.min(sorted[0], med), hi = Math.max(sorted[sorted.length - 1], med), pad = (hi - lo) * 0.08 || 1;
   lo = lo >= 0 ? Math.max(0, lo - pad) : lo - pad; hi += pad;
   const yP = v => M.t + peH * (1 - (v - lo) / (hi - lo));
   // EPS pane: from zero (or the lowest loss) to the highest EPS
-  const steps = [[pts[0][0], epsAt(pts[0][0])], ...eps.filter(e => e[0] > pts[0][0] && e[0] <= last)].filter(e => e[1] != null);
-  const ev = steps.map(e => e[1]), eLo = Math.min(0, ...ev), eHi = Math.max(0, ...ev) * 1.12 || 1;
-  const yE = v => epsTop + epsH * (1 - (v - eLo) / (eHi - eLo));
+  const steps = [[s0, epsAt(s0)], ...eps.filter(e => e[0] > s0 && e[0] <= last)].filter(e => e[1] != null);
+  // room above the bars for their % labels (two lines, under the pane's title), and below a loss's
+  const ev = steps.map(e => e[1]), eLo = Math.min(0, ...ev), eHi = Math.max(0, ...ev) * 1.04 || 1;
+  const padT = 34, padB = eLo < 0 ? 24 : 0;
+  const yE = v => epsTop + padT + (epsH - padT - padB) * (1 - (v - eLo) / (eHi - eLo));
   const axis = (v, y) => `<line x1="${M.l}" x2="${M.l + iw}" y1="${f1(y)}" y2="${f1(y)}" stroke="var(--grid)"/>` +
     `<text x="${M.l + iw + 6}" y="${f1(y + 4)}">${Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-IN") : +v.toFixed(2)}</text>`;
   let svg = ticksOf(lo, hi).map(v => axis(v, yP(v))).join("") + ticksOf(eLo, eHi).map(v => axis(v, yE(v))).join("");
 
   // time axis: years first, then months where they fit
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], cand = [];
-  for (let y = +pts[0][0].slice(0, 4), m = +pts[0][0].slice(5, 7); ; m++) {
+  for (let y = +s0.slice(0, 4), m = +s0.slice(5, 7); ; m++) {
     if (m > 12) { m = 1; y++; }
     const d = `${y}-${String(m).padStart(2, "0")}-01`;
     if (d > last) break;
-    if (d > pts[0][0]) cand.push({ d, year: m === 1, label: m === 1 ? String(y) : MON[m - 1] });
+    if (d > s0) cand.push({ d, year: m === 1, label: m === 1 ? String(y) : MON[m - 1] });
   }
   const placed = [], fits = c => placed.every(p => Math.abs(x(p.d) - x(c.d)) >= 46) && x(c.d) > M.l + 14 && x(c.d) < M.l + iw - 14;
   for (const c of cand.filter(c => c.year)) if (fits(c)) placed.push(c);
@@ -1615,31 +1621,57 @@ function drawPe() {
     `<text x="${f1(x(c.d))}" y="${H - 6}" text-anchor="middle"${c.year ? ` style="fill:var(--ink-2)"` : ""}>${c.label}</text>`).join("");
   if (eLo < 0) svg += `<line x1="${M.l}" x2="${M.l + iw}" y1="${f1(yE(0))}" y2="${f1(yE(0))}" stroke="var(--axis)"/>`;
 
-  // TTM EPS: a bar at each results date in the range (as screener.in draws it), from zero, rounded at the value end
+  // TTM EPS: a bar at each results date in the range (as screener.in draws it), from zero, rounded at the value end,
+  // green, or red for a loss; above it (below a loss) its % change on the bar before (QoQ), green or red.
   // screener.in often revises a quarter's TTM EPS a few weeks after its results (the annual report): one bar a quarter,
   // so a figure within 45 days of a bar's first one replaces it (the bar then stands at the revision's date)
-  const ebars = [];
+  const qs = [];
   for (let k = 0, t = -Infinity, e; k < eps.length; k++) {
-    if ((e = eps[k])[0] < pts[0][0] || e[0] > last || e[1] == null) continue;
-    if (tm(e[0]) - t < 45 * 864e5) ebars[ebars.length - 1] = e; else { ebars.push(e); t = tm(e[0]); }
+    if ((e = eps[k])[0] > last || e[1] == null) continue;
+    if (tm(e[0]) - t < 45 * 864e5) qs[qs.length - 1] = e; else { qs.push(e); t = tm(e[0]); }
   }
+  const qchg = (v, p) => p == null || p === 0 ? null : Math.round((v - p) / Math.abs(p) * 100);
+  const ebars = qs.map((e, k) => [e[0], e[1], qchg(e[1], qs[k - 1]?.[1])]).filter(e => e[0] >= s0);
   const gaps = ebars.slice(1).map((e, k) => x(e[0]) - x(ebars[k][0]));
   const med2 = [...gaps].sort((a, b) => a - b)[gaps.length >> 1] || 40;
   const ebw = Math.max(2, Math.min(24, med2 * 0.6)), ey0 = yE(0);
+  const boxes = [];  // each bar's box, which the % labels keep clear of
   const ebar = (e, k) => {  // no wider than leaves 2px to either neighbour
     const bw = Math.max(1, Math.min(ebw, (gaps[k - 1] ?? 1e9) - 2, (gaps[k] ?? 1e9) - 2));
     const yv = yE(e[1]), x0 = Math.max(M.l, x(e[0]) - bw / 2), w = Math.min(bw, M.l + iw - x0), r = Math.min(2, w / 2, Math.abs(ey0 - yv));
+    boxes.push({ x0, x1: x0 + w, t: Math.min(yv, ey0), b: Math.max(yv, ey0) });
     return e[1] >= 0
       ? `M${f1(x0)} ${f1(ey0)}V${f1(yv + r)}Q${f1(x0)} ${f1(yv)} ${f1(x0 + r)} ${f1(yv)}H${f1(x0 + w - r)}Q${f1(x0 + w)} ${f1(yv)} ${f1(x0 + w)} ${f1(yv + r)}V${f1(ey0)}Z`
       : `M${f1(x0)} ${f1(ey0)}V${f1(yv - r)}Q${f1(x0)} ${f1(yv)} ${f1(x0 + r)} ${f1(yv)}H${f1(x0 + w - r)}Q${f1(x0 + w)} ${f1(yv)} ${f1(x0 + w)} ${f1(yv - r)}V${f1(ey0)}Z`;
   };
-  if (ebars.length) svg += `<path d="${ebars.map(ebar).join("")}" fill="var(--eps-fill)" fill-opacity=".75"/>`;
+  const epath = neg => ebars.map((e, k) => (e[1] < 0) === neg ? ebar(e, k) : "").join("");
+  if (ebars.some(e => e[1] >= 0)) svg += `<path d="${epath(false)}" fill="var(--eps-fill)" fill-opacity=".75"/>`;
+  if (ebars.some(e => e[1] < 0)) svg += `<path d="${epath(true)}" fill="var(--down)" fill-opacity=".75"/>`;
+  // the % labels, each lifted (under a loss, lowered) a line, at most three, when it would run into a bar or a label
+  // already placed; one that still would is left out (the legend has it on hover)
+  const placedL = [], hits = (l, o) => l.x0 < o.x1 && o.x0 < l.x1 && l.t < o.b && o.t < l.b;
+  ebars.forEach(e => {
+    if (e[2] == null) return;
+    const text = `${e[2] > 0 ? "+" : e[2] < 0 ? "−" : ""}${Math.abs(e[2])}%`, w = (text.length - 1) * 6.2 + 9;
+    const cx = Math.max(M.l + w / 2, Math.min(M.l + iw - w / 2, x(e[0]))), up = e[1] >= 0, base = up ? yE(e[1]) - 4 : yE(e[1]) + 11;
+    for (let lift = 0; lift < 4; lift++) {
+      const y = base + (up ? -10 : 10) * lift, l = { x0: cx - w / 2 - 1, x1: cx + w / 2 + 1, t: y - 8, b: y + 2 };
+      if (l.t < epsTop + 14 && l.x0 < M.l + 80 || l.t < epsTop || l.b > M.t + ih) continue;  // off the pane, or on its title
+      if (placedL.some(o => hits(l, o)) || boxes.some(o => hits(l, o))) continue;
+      placedL.push(l);
+      svg += `<text class="pct" x="${f1(cx)}" y="${f1(y)}" text-anchor="middle" style="fill:var(${e[2] >= 0 ? "--up-text" : "--down-text"})">${text}</text>`;
+      break;
+    }
+  });
   // the median, then the PE line on top
   svg += `<line x1="${M.l}" x2="${M.l + iw}" y1="${f1(yP(med))}" y2="${f1(yP(med))}" stroke="var(--muted)" stroke-width="1.25" stroke-dasharray="5 4"/>`;
-  svg += `<path d="M${pts.map(p => `${f1(x(p[0]))} ${f1(yP(p[1]))}`).join("L")}" fill="none" stroke="var(--pe-line)" stroke-width="2" stroke-linejoin="round"/>`;
+  // the PE line, left blank where there's no PE: while TTM EPS was a loss (screener has none) or across a gap in the data
+  const lossIn = (a, b) => eps.some(e => e[0] > a && e[0] <= b && e[1] != null && e[1] <= 0);
+  const pd = pts.map((p, k) => `${k && !(tm(p[0]) - tm(pts[k - 1][0]) > 20 * 864e5 || lossIn(pts[k - 1][0], p[0])) ? "L" : "M"}${f1(x(p[0]))} ${f1(yP(p[1]))}`).join("");
+  svg += `<path d="${pd}" fill="none" stroke="var(--pe-line)" stroke-width="2" stroke-linejoin="round"/>`;
   svg += `<text class="plabel" x="${M.l + 4}" y="${M.t + 12}">PE</text><text class="plabel" x="${M.l + 4}" y="${epsTop + 12}">TTM EPS (₹)</text>`;
-  const lastPe = pts[pts.length - 1][1];
-  svg += `<g class="tag"><rect x="${M.l + iw + 2}" y="${f1(yP(lastPe) - 9)}" width="${M.r - 4}" height="18" rx="4"/><text x="${M.l + iw + 6}" y="${f1(yP(lastPe) + 4)}">${lastPe.toFixed(1)}</text></g>`;
+  const lastPe = pts[pts.length - 1][1], lossNow = (eps[eps.length - 1]?.[1] ?? 1) <= 0;
+  if (!lossNow) svg += `<g class="tag"><rect x="${M.l + iw + 2}" y="${f1(yP(lastPe) - 9)}" width="${M.r - 4}" height="18" rx="4"/><text x="${M.l + iw + 6}" y="${f1(yP(lastPe) + 4)}">${lastPe.toFixed(1)}</text></g>`;
   // crosshair and dots (hidden until hover), and the hover target
   svg += `<g id="xhair" visibility="hidden"><line class="xh" id="xhV" y1="${M.t}" y2="${M.t + ih}"/>` +
     `<circle class="dot" id="peDot" r="4" fill="var(--pe-line)"/><circle class="dot" id="epsDot" r="4" fill="var(--eps-fill)"/></g>` +
@@ -1652,33 +1684,41 @@ function drawPe() {
   const vsMed = (lastPe / med - 1) * 100;
   const src = `screener.in, ${val.consolidated ? "consolidated" : "standalone"}; PE = price ÷ trailing-12-month EPS` +
     (val.at ? ` (history of ${fmtDate(val.at)}, carried on with the daily closes)` : "");
-  const legend = (j, hover) => {
-    const p = pts[j], e = epsAt(p[0]);
-    $("clegend").innerHTML = (hover ? `<span>${esc(fmtBarDate(p[0]))}</span>` : "") +
-      `<span title="${esc(src)}"><span class="sw" style="background:var(--pe-line);opacity:1"></span>PE ${p[1].toFixed(1)}` +
-      (hover ? "" : ` <span class="k">· ${Math.abs(vsMed).toFixed(0)}% ${vsMed >= 0 ? "above" : "below"} median</span>`) + `</span>` +
+  // d: the date shown, pe: its PE, or null where there's none (a TTM loss)
+  const legend = (d, pe, hover, eb) => {
+    const e = epsAt(d);
+    $("clegend").innerHTML = (hover ? `<span>${esc(fmtBarDate(d))}</span>` : "") +
+      `<span title="${esc(src)}"><span class="sw" style="background:var(--pe-line);opacity:1"></span>PE ${pe == null ? `— <span class="k">(${e != null && e <= 0 ? "a TTM loss" : "none"})</span>` : pe.toFixed(1)}` +
+      (hover || pe == null ? "" : ` <span class="k">· ${Math.abs(vsMed).toFixed(0)}% ${vsMed >= 0 ? "above" : "below"} median</span>`) + `</span>` +
       `<span><span class="sw med"></span>Median ${fund.peRange} ${med.toFixed(1)}</span>` +
-      `<span><span class="sw eps"></span>TTM EPS ${e == null ? "—" : "₹" + fmtP(e)}</span>` +
+      `<span><span class="sw eps"></span>TTM EPS ${e == null ? "—" : "₹" + fmtP(e)}` +
+      (hover && eb?.[2] != null ? ` <span class="${eb[2] >= 0 ? "up-t" : "down-t"}">${eb[2] > 0 ? "+" : eb[2] < 0 ? "−" : ""}${Math.abs(eb[2])}% QoQ</span>` : "") + `</span>` +
       (!hover && e0 != null && eNow != null ? `<span class="k" title="Trailing-12-month EPS at the start of the range and now${cagr != null ? `, and its yearly growth rate` : ""}">EPS ₹${fmtP(e0)} → ₹${fmtP(eNow)}${cagr != null ? ` · ${cagr >= 0 ? "+" : ""}${cagr.toFixed(0)}%/yr` : ""}</span>` : "");
   };
-  legend(pts.length - 1, false);
+  const rest = () => legend(last, lossNow ? null : lastPe, false);
+  rest();
   const svgEl = el.querySelector("svg"), xh = $("xhair");
   const move = ev => {
     const r = svgEl.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
     const tt = t0 + (px - M.l) / iw * (t1 - t0);
     let a = 0, b = pts.length - 1;  // the point nearest in time
     while (b - a > 1) { const m = (a + b) >> 1; if (tm(pts[m][0]) < tt) a = m; else b = m; }
-    const j = Math.abs(tm(pts[a][0]) - tt) <= Math.abs(tm(pts[b][0]) - tt) ? a : b, p = pts[j], e = epsAt(p[0]), xx = x(p[0]);
+    const j = Math.abs(tm(pts[a][0]) - tt) <= Math.abs(tm(pts[b][0]) - tt) ? a : b;
+    // in a stretch with no PE (a TTM loss, or a gap), the date under the pointer and no PE
+    const dt = new Date(Math.min(t1, Math.max(t0, tt))).toISOString().slice(0, 10), ed = epsAt(dt);
+    const none = (ed != null && ed <= 0) || Math.abs(tm(pts[j][0]) - tt) > 10 * 864e5;
+    const p = none ? [dt, null] : pts[j], xx = x(p[0]);
     xh.setAttribute("visibility", "visible");
     $("xhV").setAttribute("x1", xx); $("xhV").setAttribute("x2", xx);
-    $("peDot").setAttribute("cx", xx); $("peDot").setAttribute("cy", yP(p[1]));
+    $("peDot").setAttribute("cx", none ? -99 : xx); $("peDot").setAttribute("cy", none ? -99 : yP(p[1]));
     const eb = ebars.filter(b => b[0] <= p[0]).pop();  // the bar in force on that date
     $("epsDot").setAttribute("cx", eb ? x(eb[0]) : -99); $("epsDot").setAttribute("cy", eb ? yE(eb[1]) : -99);
-    legend(j, true);
+    $("epsDot").setAttribute("fill", eb && eb[1] < 0 ? "var(--down)" : "var(--eps-fill)");
+    legend(p[0], p[1], true, eb);
   };
   $("xhit").addEventListener("pointermove", move);
   $("xhit").addEventListener("pointerdown", move);
-  $("xhit").addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); legend(pts.length - 1, false); });
+  $("xhit").addEventListener("pointerleave", () => { xh.setAttribute("visibility", "hidden"); rest(); });
 }
 // Fundamentals (Fundamental setups): the 8 charts of Trendvue's Financials widget, its last 9 years and 9 quarters,
 // each bar with its % change (on the year before; QoQ on the quarter before, YoY on the same quarter a year earlier)
