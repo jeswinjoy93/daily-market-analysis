@@ -1752,10 +1752,11 @@ function drawPe() {
 }
 // Fundamentals (Fundamental setups): the 8 charts of Trendvue's Financials widget, its last 9 years and 9 quarters,
 // each bar with its % change (on the year before; QoQ on the quarter before, YoY on the same quarter a year earlier)
-// and red when it fell. Values in ₹ crore; bars from zero. Hover a bar for its numbers.
-const FIN_CHARTS = [  // [section, title, column, unit, compared with the bar this many back, % labels]
+// and red when it fell (Total Debt, where less is better: red when it rose, and its % labels green for a fall, red for
+// a rise). Values in ₹ crore; bars from zero. Hover a bar for its numbers.
+const FIN_CHARTS = [  // [section, title, column, unit, compared with the bar this many back, % labels, lower is better]
   ["annual", "Sales", 2, "cr", 1, true], ["annual", "Net Profit", 3, "cr", 1, true],
-  ["annual", "Net Profit Margin %", 4, "%", 1, false], ["annual", "Total Debt", 5, "cr", 1, true],
+  ["annual", "Net Profit Margin %", 4, "%", 1, false], ["annual", "Total Debt", 5, "cr", 1, true, true],
   ["quarterly", "QoQ Sales", 2, "cr", 1, true], ["quarterly", "QoQ Net Profit", 3, "cr", 1, true],
   ["quarterly", "YoY Sales", 2, "cr", 4, true], ["quarterly", "YoY Net Profit", 3, "cr", 4, true]];
 const FIN_BARS = 9;
@@ -1783,7 +1784,7 @@ function drawFin() {
   const room = fixed ? $("setupChart").getBoundingClientRect().bottom - el.getBoundingClientRect().top - 12 : 0;
   const ch = Math.round(Math.max(130, Math.min(260, fixed && cols >= 4 ? (room - 2 * 26 - 24 - 10 - 2 * 34) / 2 : 170)));
   el.querySelectorAll(".fcard").forEach(card => {
-    const [sec, title, col, unit, back, labels] = FIN_CHARTS[+card.dataset.j];
+    const [sec, title, col, unit, back, labels, lowerBetter] = FIN_CHARTS[+card.dataset.j];
     const all = fin[sec] || [], rows = all.slice(-FIN_BARS), off = all.length - rows.length;
     const prevOf = i => { const k = off + i - back; return k >= 0 ? all[k][col] : null; };
     const last = rows[rows.length - 1]?.[col];
@@ -1803,7 +1804,7 @@ function drawFin() {
       if (showAll || i === 0 || i === mid || i === rows.length - 1)
         g += `<text x="${f1(cx)}" y="${H - 4}" text-anchor="middle">${esc(finLabel(sec, r))}</text>`;
       if (v == null) return;
-      const down = p != null && v < p, chg = p != null && p !== 0 ? Math.round((v - p) / Math.abs(p) * 100) : null;
+      const down = p != null && (lowerBetter ? v > p : v < p), chg = p != null && p !== 0 ? Math.round((v - p) / Math.abs(p) * 100) : null;
       const yv = y(v), top = Math.min(yv, y0), h = Math.abs(y0 - yv), rr = Math.min(3, bw / 2, h), x0 = cx - bw / 2;
       // rounded at the value end, square at zero
       const bar = v >= 0
@@ -1812,14 +1813,14 @@ function drawFin() {
       const vs = p == null ? "" : ` (${chg == null ? "" : `${chg >= 0 ? "+" : ""}${chg}% `}on ${finLabel(sec, all[off + i - back])}: ${finVal(p, unit)})`;
       g += `<g class="fbar"><path d="${bar}" fill="var(${down ? "--down" : "--up"})"/>` +
         `<rect x="${f1(cx - slot / 2)}" y="${M.t}" width="${f1(slot)}" height="${ih}" fill="transparent"><title>${esc(`${finLabel(sec, r)}: ${finVal(v, unit)}${vs}`)}</title></rect></g>`;
-      if (labels && chg != null) pcts.push({ cx, y: v >= 0 ? top - 4 : yv + 11, up: v >= 0, chg, text: `${chg >= 0 ? "" : "−"}${Math.abs(chg)}%` });
+      if (labels && chg != null) pcts.push({ cx, y: v >= 0 ? top - 4 : yv + 11, up: v >= 0, chg, good: lowerBetter ? chg <= 0 : chg >= 0, text: `${chg >= 0 ? "" : "−"}${Math.abs(chg)}%` });
     });
     // the % labels, each lifted (or, under a loss, lowered) a line when it would run into the one before
     pcts.forEach((l, k) => {
       const w = l.text.length * 5.8, prev = pcts[k - 1];
       l.x0 = l.cx - w / 2; l.x1 = l.cx + w / 2;
       if (prev && l.x0 < prev.x1 + 2 && Math.abs(l.y - prev.y) < 10) l.y = l.up ? Math.min(l.y, prev.y) - 10 : Math.max(l.y, prev.y) + 10;
-      g += `<text class="pct" x="${f1(l.cx)}" y="${f1(Math.max(9, Math.min(H - M.b - 2, l.y)))}" text-anchor="middle" style="fill:var(${l.chg >= 0 ? "--up-text" : "--down-text"})">${l.text}</text>`;
+      g += `<text class="pct" x="${f1(l.cx)}" y="${f1(Math.max(9, Math.min(H - M.b - 2, l.y)))}" text-anchor="middle" style="fill:var(${l.good ? "--up-text" : "--down-text"})">${l.text}</text>`;
     });
     if (lo < 0) g += `<line x1="${M.l}" x2="${W - M.r}" y1="${f1(y0)}" y2="${f1(y0)}" stroke="var(--axis)"/>`;
     card.querySelector("svg").outerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(`${st.symbol} ${title}, ${rows.map(r => `${finLabel(sec, r)} ${finVal(r[col], unit)}`).join(", ")}`)}">${g}</svg>`;
