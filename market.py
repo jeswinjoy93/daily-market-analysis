@@ -50,7 +50,14 @@ PROBE_URL = f"https://trendvue.in/api/eod/{PROBE_SYMBOL}?days=5"
 EOD_URL = "https://trendvue.in/api/eod/"  # + symbol; daily bars (?timeframe=weekly for weekly) with EMA 20/50/200
 # Setups page (India): each of the SETUP_SCANS Trendvue daily scans, keeping only the stocks that are also in the
 # SETUP_FILTER scan, in the filter scan's order (Tight Consolidation: tightest first).
-SCANS_URL = "https://trendvue.in/api/daily_scans/"  # + scan name + "/enriched"
+# Trendvue's scans are rule-based screens (since 2026-12-23; before, /api/daily_scans/<scan>/enriched): s/lib_<scan>
+# gives a library scan's rule, and POSTing it to run gives its stocks, with the SCAN_COLUMNS and the scan's SCAN_CALC.
+SCREENS_URL = "https://trendvue.in/api/screens/"
+SCAN_COLUMNS = ("company_name", "close", "change", "1D", "1W", "1M", "pct_from_52w_high", "pct_from_ath", "rs_rating",
+                "market_cap_basic", "above_ema_50")
+SCAN_CALC = {  # scan -> {our name: Trendvue's field}; days come as floats and are stored as whole numbers
+    "consolidation": {"consolidation_days": "consolidation_days", "tightness": "consolidation_tightness"},
+    "base_breakouts": {"base_days": "base_days", "pivot_price": "pivot_price", "breakout_days": "breakout_days"}}
 SETUP_SCANS = {"high_tight_flags_stocks": "High Tight Flag", "near_ATH": "Near All-Time High", "top_movers": "Top Movers"}
 SETUP_FILTER = ("consolidation", "Tight Consolidation")
 SETUP_ABOVE_EMA = "ema50"  # second filter: last close above this EMA (ema20/ema50/ema200), from the daily bars; None = off
@@ -62,7 +69,6 @@ BREAKOUT_MIN_BASE = 62
 SETUP_DATE_PROBES = 5  # setup stocks whose 1D move dates the scans (the date most of them agree on)
 TRIAGE_BUDGET_SEC = 600  # triage starts no batch after this, so a GitHub run ends in time to save its data
 FUND_BUDGET_SEC = 600    # the Fundamental setups' charts: no stock is started after this (the next run carries on)
-MOVER_PERIODS = ("1d", "1w", "1m", "3m", "1y")  # Top Movers rows flag the periods they lead: is_1d, is_1w, ...
 CHART_BARS = 260  # bars per chart and timeframe: covers Trendvue's longest ranges (daily 1Y = 252, weekly 5Y = 260)
 REFRESH_MIN = 5  # minutes between live updates (GitHub workflow and local server)
 # Circuit limits and F&O (India), shown next to NSE stocks on the page: from Dhan's public instrument list (~38 MB,
@@ -656,6 +662,30 @@ def _bar_session(bars, d1):
     return None
 
 
+def _scan_rows(name):
+    """A Trendvue library scan's stocks today: rows with the SCAN_COLUMNS and the scan's SCAN_CALC fields."""
+    calc = SCAN_CALC.get(name, {})
+    body = {"rule": fetch_json(f"{SCREENS_URL}s/lib_{name}")["ast"], "columns": list(SCAN_COLUMNS), "limit": "all"}
+    if calc:
+        body["calc_columns"] = [{"kind": "field", "field": f} for f in calc.values()]
+    rows = []
+    for r in fetch_json(f"{SCREENS_URL}run", body=body).get("rows") or []:
+        vals = dict(zip(calc, r.pop("calc", None) or []))
+        rows.append({**r, **{k: int(v) if k.endswith("_days") and v is not None else v for k, v in vals.items()}})
+    return rows
+
+
+def _pivot_date(bars, back, price):
+    """A breakout's pivot (the base's high), which Trendvue's screens don't date: the bar `back` sessions (base days +
+    days since the breakout) before the last one, or within 3 of it (a live bar shifts it), whose high is the pivot."""
+    if not bars or not price:
+        return None
+    i = len(bars) - 1 - back
+    near = [b for b in bars[max(0, i - 3):max(0, i + 4)] if b[2] is not None]
+    best = min(near, key=lambda b: abs(b[2] - price), default=None)
+    return best[0] if best and abs(best[2] - price) <= price * 0.005 else None
+
+
 def take_setups(con, now=None):
     """Fetch the SETUP_SCANS scans and the SETUP_FILTER scan, and store each setup (its scan's stocks that are also in
     the filter scan and, with SETUP_ABOVE_EMA, close above that EMA), plus the BREAKOUT_SCAN setup (its breakouts from
@@ -664,9 +694,9 @@ def take_setups(con, now=None):
     Unchanged data (same session, same prices and bars) is not stored again."""
     lists = {}
     for name in (*SETUP_SCANS, SETUP_FILTER[0], *(BREAKOUT_SCAN[:1] if BREAKOUT_SCAN else ())):
-        lists[name] = fetch_json(f"{SCANS_URL}{name}/enriched") or []
+        lists[name] = _scan_rows(name)
         time.sleep(REQUEST_GAP)
-    filt = lists[SETUP_FILTER[0]]
+    filt = sorted(lists[SETUP_FILTER[0]], key=lambda r: (r.get("tightness") is None, r.get("tightness") or 0))  # tightest first
     ema = [f"above EMA {SETUP_ABOVE_EMA[3:]}"] if SETUP_ABOVE_EMA else []
     setup_list = []
     for name, label in SETUP_SCANS.items():
@@ -681,7 +711,6 @@ def take_setups(con, now=None):
         setup_list.append({"id": BREAKOUT_SCAN[0], "name": BREAKOUT_SCAN[1], "count": len(rows),
                            "filters": [f"base over {BREAKOUT_MIN_BASE} days", *ema], "symbols": list(breakouts)})
     in_any = {sym for st in setup_list for sym in st["symbols"]}
-    movers = {r["symbol"]: [p.upper() for p in MOVER_PERIODS if r.get(f"is_{p}")] for r in lists.get("top_movers", [])}
 
     known = {}  # exchange, sector and industry from the latest India snapshot that has the stock
     for r in con.execute("SELECT v.symbol, v.exchange, v.sector, v.industry FROM stock_values v"
@@ -699,6 +728,8 @@ def take_setups(con, now=None):
         for tf in ("daily", "weekly"):  # 10 years for the highest-volume labels; the chart keeps CHART_BARS
             long = _bars(sym, tf, HV_HISTORY[tf])
             charts[sym][tf], charts[sym]["hv"][tf] = long[-CHART_BARS:], _hv_labels(long, tf)
+            if tf == "daily":
+                daily = long
             time.sleep(REQUEST_GAP)
         k = known.get(sym, {})
         stocks.append({"symbol": sym, "company": r.get("company_name"), "exchange": k.get("exchange") or "NSE",
@@ -706,10 +737,11 @@ def take_setups(con, now=None):
                        "close": r.get("close"), "change_1d": r.get("change"), "change_1w": r.get("1W"),
                        "change_1m": r.get("1M"), "dist": r.get("pct_from_52w_high"), "ath": r.get("pct_from_ath"),
                        "rs_rating": r.get("rs_rating"), "consolidation_days": r.get("consolidation_days"),
-                       "tightness": r.get("tightness"), "mcap": _mcap_cr(r), "movers": movers.get(sym)})
+                       "tightness": r.get("tightness"), "mcap": _mcap_cr(r)})
         if sym in breakouts:  # the base it broke out of
             b = breakouts[sym]
-            stocks[-1].update(base_days=b.get("base_days"), pivot_date=b.get("pivot_date"), pivot_price=b.get("pivot_price"))
+            stocks[-1].update(base_days=b.get("base_days"), pivot_price=b.get("pivot_price"), pivot_date=_pivot_date(
+                daily, (b.get("base_days") or 0) + (b.get("breakout_days") or 0), b.get("pivot_price")))
 
     # Date the scans by their stocks' 1D moves: the session most of the first SETUP_DATE_PROBES setup stocks agree on
     # (else the first stock of any scan), since one stock's move can match another session's bar by chance. During
